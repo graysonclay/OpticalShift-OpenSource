@@ -1,0 +1,13 @@
+{
+  "candidate_sha256": "REPLACE_WITH_HASH_OF_EXACT_PRINTED_UNSLICED_EXPORT",
+  "printer": "Kobra X — record unit identifier",
+  "nozzle_mm": 0.4,
+  "layer_height_mm": 0.08,
+  "spool_ids": ["RECORD_C_SPOOL_AND_LOT", "RECORD_M_SPOOL_AND_LOT", "RECORD_Y_SPOOL_AND_LOT", "RECORD_K_SPOOL_AND_LOT"],
+  "lighting": "",
+  "measurement_method": "",
+  "instrument_or_camera": "",
+  "capture_protocol": "",
+  "source_files": [],
+  "measurements": []
+}

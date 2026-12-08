@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
+
+Every colour this predicts is [sim]. It is a simple textbook model, not a calibrated one; photos of real prints
+are the only evidence that counts.
+
+The model
+---------
+A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory):
+  - its hex colour is the colour of a thick, opaque piece. In linear sRGB that is R_inf per channel, which fixes
+    the absorption/scattering ratio K/S = (1 - R_inf)^2 / (2 R_inf);
+  - its TD ("transmission distance", in mm, as filament makers and HueForge users quote it) sets how fast light
+    dies out: S is chosen so a layer TD mm thick lets through TD_TRANSMITTANCE of the light (luminance-weighted).
+A layer d mm thick then has the closed-form Kubelka-Munk reflectance r and transmittance t:
+    a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
+    r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
+Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
+Stacks here are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
+Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
+
+The oracle
+----------
+The plate planners (make_view_test.py, make_image_plate.py) ask an optics provider for an "oracle": the stacks
+for each target colour and the side-on colours of every rib-wall layer. `oracle(request)` is this module's
+provider. Any other program can stand in for it: see OPTICS.md for the request and reply format, and
+`--optics-cmd` in the planners.
+
+usage:
+  optics.py oracle REQUEST.json OUT.json     answer an oracle request with the open model
+  optics.py slabs FILAMENTS.json OUT.json    per-layer r/t of the first four filaments (research/feasibility/sim)
+"""
+import argparse
+import itertools
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import ribsim as rs  # noqa: E402
+
+MODEL = 'open-km-td-v1'
+LAYER = 0.08                 # mm per printed layer
+TD_TRANSMITTANCE = 0.05      # a layer TD mm thick lets this much light through (a model convention)
+LUMA = np.array([0.2126, 0.7152, 0.0722])
+R_MIN, R_MAX = 1e-3, 0.995   # keeps K/S finite for pure black and pure white
+DEFAULT_FILAMENTS = HERE.parent / 'filaments' / 'example-5slot.json'
+BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
+
+
+def load_filaments(path=None):
+    data = json.loads(Path(path or DEFAULT_FILAMENTS).read_text())
+    return data['filaments'] if isinstance(data, dict) else data
+
+
+def km_layer(r_inf, s, d):
+    """Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick."""
+    r_inf = np.clip(np.asarray(r_inf, float), R_MIN, R_MAX)
+    a = 1 + (1 - r_inf) ** 2 / (2 * r_inf)
+    b = np.sqrt(a * a - 1)
+    x = b * s * d
+    # the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
+    u, sech = np.tanh(x), 2 * np.exp(-x) / (1 + np.exp(-2 * x))
+    den = a * u + b
+    return u / den, b * sech / den
+
+
+def scattering_for_td(r_inf, td):
+    """S (per mm) such that a layer `td` mm thick transmits TD_TRANSMITTANCE of the light (luminance)."""
+    if td <= 0:
+        raise ValueError(f'TD must be positive, got {td}')
+    lo, hi = math.log(1e-6), math.log(1e6)
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        _, t = km_layer(r_inf, math.exp(mid), td)
+        if float(LUMA @ t) > TD_TRANSMITTANCE:
+            lo = mid
+        else:
+            hi = mid
+    return math.exp((lo + hi) / 2)
+
+
+class Model:
+    """Per-layer r and t of each filament (arrays of shape (tools, 3))."""
+
+    def __init__(self, filaments, layer=LAYER):
+        self.filaments = filaments
+        self.layer = layer
+        r, t = [], []
+        for f in filaments:
+            r_inf = rs.to_lin(f['hex'])
+            s = scattering_for_td(r_inf, float(f['td']))
+            lr, lt = km_layer(r_inf, s, layer)
+            r.append(lr)
+            t.append(lt)
+        self.r, self.t = np.array(r), np.array(t)
+
+    def predict(self, stack, backing):
+        """Linear colour of a bottom-to-top stack of tool indices on a backing reflectance (3,)."""
+        R = np.asarray(backing, float)
+        for tool in stack:
+            r, t = self.r[tool], self.t[tool]
+            R = r + t * t * R / (1 - r * R)
+        return R
+
+    def predict_many(self, stacks, backing):
+        """Like predict for an (N, L) int array of tools padded with -1 at the bottom (an empty layer)."""
+        stacks = np.asarray(stacks)
+        R = np.broadcast_to(np.asarray(backing, float), (len(stacks), 3)).copy()
+        r_all = np.vstack([self.r, np.zeros(3)])            # index -1 is the empty layer: r 0, t 1
+        t_all = np.vstack([self.t, np.ones(3)])
+        for j in range(stacks.shape[1]):
+            r, t = r_all[stacks[:, j]], t_all[stacks[:, j]]
+            R = r + t * t * R / (1 - r * R)
+        return R
+
+
+# ---- stack search ----
+def all_stacks(n_tools, max_layers):
+    """Every sequence of 1..max_layers tools (used for caps: 5 tools x 4 layers is 780 stacks)."""
+    out = []
+    for n in range(1, max_layers + 1):
+        out += [list(s) for s in itertools.product(range(n_tools), repeat=n)]
+    return out
+
+
+def run_stacks(n_tools, max_layers, max_runs=3):
+    """Stacks of up to `max_runs` runs of one tool each, 1..max_layers layers in all (used for floors)."""
+    out = []
+    for k in range(1, max_runs + 1):
+        for tools in itertools.product(range(n_tools), repeat=k):
+            if any(a == b for a, b in zip(tools, tools[1:])):
+                continue
+            for cuts in itertools.combinations(range(1, max_layers + 1), k):
+                lengths = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])]
+                out.append([t for t, n in zip(tools, lengths) for _ in range(n)])
+    return out
+
+
+def padded(stacks):
+    width = max(len(s) for s in stacks)
+    return np.array([[-1] * (width - len(s)) + s for s in stacks])
+
+
+def nearest(model, stacks, backing, targets, shortlist=24, chunk=256):
+    """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00.
+    Candidates are shortlisted by Euclidean Lab distance, then ranked by dE00."""
+    lins = model.predict_many(padded(stacks), backing)
+    labs = rs.lab(lins)
+    out = {}
+    targets = list(targets)
+    for i in range(0, len(targets), chunk):
+        part = targets[i:i + chunk]
+        tl = rs.lab(np.array([rs.to_lin(h) for h in part]))
+        d76 = ((tl[:, None, :] - labs[None, :, :]) ** 2).sum(-1)
+        k = min(shortlist, len(stacks))
+        short = np.argpartition(d76, k - 1, axis=1)[:, :k]
+        for h, t, idx in zip(part, tl, short):
+            de = rs.de2000(labs[idx], t[None, :])
+            best = int(idx[int(np.argmin(de))])
+            out[h] = (list(stacks[best]), lins[best])
+    return out
+
+
+# ---- the oracle ----
+def oracle(request):
+    """Answer a planner's oracle request (see OPTICS.md) with the open model."""
+    filaments = request.get('filaments') or load_filaments()
+    model = Model(filaments)
+    n_tools = len(filaments)
+    black = int(request.get('black_tool', BLACK))
+    lin6 = lambda v: [round(float(x), 6) for x in v]       # noqa: E731
+
+    black_inf = model.predict([black] * 40, np.zeros(3))
+    on_black = lambda s: model.predict(s, black_inf)        # noqa: E731
+
+    floor_layers = int(request.get('floor_layers') or 12)
+    floor = {h: {'stack': s, 'lin': lin6(v)} for h, (s, v) in
+             nearest(model, run_stacks(n_tools, floor_layers), black_inf, request.get('floor_targets', [])).items()}
+    cap = {h: {'stack': s, 'lin': lin6(v)} for h, (s, v) in
+           nearest(model, all_stacks(n_tools, int(request['cap_layers'])), black_inf,
+                   request.get('cap_targets', [])).items()}
+
+    # How much of the wall shows through k black layers under a cap: the worst dE00 of a cap on k black layers
+    # over a 30-layer wall of each filament, against the same cap on opaque black, over the planned caps.
+    through = {}
+    cap_stacks = {tuple(c['stack']) for c in cap.values()}
+    for k in range(1, 6):
+        worst = 0.
+        for s in cap_stacks:
+            ref = rs.lab(on_black(list(s)))
+            for t in range(n_tools):
+                v = rs.lab(on_black([t] * 30 + [black] * k + list(s)))
+                worst = max(worst, float(rs.de2000(v, ref)))
+        through[str(k)] = round(worst, 3)
+
+    # Wall layers seen side-on: a rib layer is a row of beads, far bead at the backing end and the near bead at
+    # the eye: [far x n, core x n, near x n] on a grey `behind`. Cores: none (-1), black, and the last tool
+    # (white in a 5-slot set).
+    n = int(request['bead_layers'])
+    cores = [-1, black, n_tools - 1]
+    walls = {}
+    for behind in request['behind']:
+        backing = np.full(3, float(behind))
+        p = lambda tools: lin6(model.predict(tools, backing))     # noqa: E731
+        pair = {}
+        for core in cores:
+            for far in range(n_tools):
+                for near in range(n_tools):
+                    seq = [far] * n + ([core] * n if core >= 0 else []) + [near] * n
+                    pair[f'{near}|{core}|{far}'] = p(seq)
+        solid = {f'{t}x{beads}': p([t] * (n * beads)) for beads in (2, 3) for t in range(n_tools)}
+        walls[str(behind)] = {'pair': pair, 'solid': solid}
+
+    pure_top = {}
+    if request.get('rib_layers'):
+        pure_top = {str(t): lin6(on_black([t] * int(request['rib_layers']))) for t in range(n_tools)}
+
+    return {
+        'evidence': '[sim]',
+        'pure_top': pure_top,
+        'optics': {'model': MODEL, 'layer_mm': LAYER, 'td_transmittance': TD_TRANSMITTANCE, 'viewing': 'top',
+                   'tools': [f"{f.get('name', i)} {f['hex']} TD {f['td']}" for i, f in enumerate(filaments)]},
+        'black_inf': lin6(black_inf), 'bead_layers': n, 'cap_layers': int(request['cap_layers']),
+        'cap_through_black_dE00': through, 'floor': floor, 'cap': cap, 'walls': walls,
+    }
+
+
+def slabs(filaments, tools=(0, 1, 2, 3)):
+    """Per-layer r and t of four filaments plus an opaque black 'bed', for research/feasibility/sim."""
+    model = Model(filaments)
+    return {'r': model.r[list(tools)].round(5).tolist(), 't': model.t[list(tools)].round(5).tolist(),
+            'bed': [round(float(v), 5) for v in model.predict([BLACK] * 40, np.zeros(3))],
+            'evidence': '[sim]', 'model': MODEL}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    o = sub.add_parser('oracle')
+    o.add_argument('request', type=Path)
+    o.add_argument('out', type=Path)
+    s = sub.add_parser('slabs')
+    s.add_argument('filaments', type=Path, nargs='?', default=DEFAULT_FILAMENTS)
+    s.add_argument('out', type=Path)
+    a = ap.parse_args(argv)
+    if a.cmd == 'oracle':
+        res = oracle(json.loads(a.request.read_text()))
+        a.out.write_text(json.dumps(res))
+        print(f"floors {len(res['floor'])}, caps {len(res['cap'])}, cap through black {res['cap_through_black_dE00']}")
+    else:
+        a.out.write_text(json.dumps(slabs(load_filaments(a.filaments))))
+
+
+if __name__ == '__main__':
+    main()

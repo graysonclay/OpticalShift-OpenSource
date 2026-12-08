@@ -1,0 +1,331 @@
+[
+  {
+    "photo_sha256": "5a41d44b6c6e116a3f8b574e7d96cf350b100f0b75af672151f94b6175e32e86",
+    "holdout_match": {
+      "warm_recipe": 1.0,
+      "cool_recipe": 1.0,
+      "pure_cyan": 1.0,
+      "pure_magenta": 1.0,
+      "pure_yellow": 1.0
+    },
+    "tiles": {
+      "T0": {
+        "warm_recipe": 0.1723,
+        "cool_recipe": 0.0025,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.036,
+        "pure_yellow": 0.0,
+        "unmatched": 0.7893,
+        "purple_rgb": 0.3232,
+        "purple_pixels_matching_cool_control": 0.0076,
+        "purple_pixels_matching_magenta_control": 0.1113
+      },
+      "T1": {
+        "warm_recipe": 0.0049,
+        "cool_recipe": 0.0065,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0649,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9237,
+        "purple_rgb": 0.4037,
+        "purple_pixels_matching_cool_control": 0.0161,
+        "purple_pixels_matching_magenta_control": 0.1608
+      },
+      "T2": {
+        "warm_recipe": 0.0286,
+        "cool_recipe": 0.0365,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0156,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9193,
+        "purple_rgb": 0.4154,
+        "purple_pixels_matching_cool_control": 0.0878,
+        "purple_pixels_matching_magenta_control": 0.0376
+      },
+      "T3": {
+        "warm_recipe": 0.0133,
+        "cool_recipe": 0.0335,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0086,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9446,
+        "purple_rgb": 0.1956,
+        "purple_pixels_matching_cool_control": 0.1713,
+        "purple_pixels_matching_magenta_control": 0.0439
+      },
+      "T4": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.5102,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T5": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.5451,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T6": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.443,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T7": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.2739,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T8": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.2933,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      }
+    }
+  },
+  {
+    "photo_sha256": "7e5195aedf8d2ff61629ebeba0ea3694905a2ea2ff368faffc48f716479997b5",
+    "holdout_match": {
+      "warm_recipe": 0.9898325358851675,
+      "cool_recipe": 1.0,
+      "pure_cyan": 1.0,
+      "pure_magenta": 1.0,
+      "pure_yellow": 1.0
+    },
+    "tiles": {
+      "T0": {
+        "warm_recipe": 0.3368,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.6632,
+        "purple_rgb": 0.054,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T1": {
+        "warm_recipe": 0.7732,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.2268,
+        "purple_rgb": 0.0
+      },
+      "T2": {
+        "warm_recipe": 0.7161,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.2839,
+        "purple_rgb": 0.0051,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T3": {
+        "warm_recipe": 0.2477,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.7523,
+        "purple_rgb": 0.1293,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T4": {
+        "warm_recipe": 0.0549,
+        "cool_recipe": 0.0533,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.8918,
+        "purple_rgb": 0.1493,
+        "purple_pixels_matching_cool_control": 0.3572,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T5": {
+        "warm_recipe": 0.3388,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.6612,
+        "purple_rgb": 0.0
+      },
+      "T6": {
+        "warm_recipe": 0.1947,
+        "cool_recipe": 0.0047,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.8005,
+        "purple_rgb": 0.046,
+        "purple_pixels_matching_cool_control": 0.1031,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T7": {
+        "warm_recipe": 0.0705,
+        "cool_recipe": 0.0068,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0077,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9149,
+        "purple_rgb": 0.2419,
+        "purple_pixels_matching_cool_control": 0.0283,
+        "purple_pixels_matching_magenta_control": 0.0319
+      },
+      "T8": {
+        "warm_recipe": 0.0012,
+        "cool_recipe": 0.0021,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9967,
+        "purple_rgb": 0.6526,
+        "purple_pixels_matching_cool_control": 0.0032,
+        "purple_pixels_matching_magenta_control": 0.0
+      }
+    }
+  },
+  {
+    "photo_sha256": "55d95ba8585dd64f8434693cf168fa022567c6ed93faae69f2e7af113a1fb50f",
+    "holdout_match": {
+      "warm_recipe": 0.9988038277511961,
+      "cool_recipe": 1.0,
+      "pure_cyan": 1.0,
+      "pure_magenta": 1.0,
+      "pure_yellow": 1.0
+    },
+    "tiles": {
+      "T0": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0125,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9875,
+        "purple_rgb": 0.6386,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0195
+      },
+      "T1": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0426,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9574,
+        "purple_rgb": 0.504,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0846
+      },
+      "T2": {
+        "warm_recipe": 0.0002,
+        "cool_recipe": 0.0012,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0326,
+        "pure_yellow": 0.0,
+        "unmatched": 0.966,
+        "purple_rgb": 0.3707,
+        "purple_pixels_matching_cool_control": 0.0033,
+        "purple_pixels_matching_magenta_control": 0.088
+      },
+      "T3": {
+        "warm_recipe": 0.0012,
+        "cool_recipe": 0.0037,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0111,
+        "pure_yellow": 0.0,
+        "unmatched": 0.984,
+        "purple_rgb": 0.2058,
+        "purple_pixels_matching_cool_control": 0.0179,
+        "purple_pixels_matching_magenta_control": 0.0537
+      },
+      "T4": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0,
+        "pure_yellow": 0.0,
+        "unmatched": 1.0,
+        "purple_rgb": 0.6789,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0
+      },
+      "T5": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0002,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9998,
+        "purple_rgb": 0.5681,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0003
+      },
+      "T6": {
+        "warm_recipe": 0.0082,
+        "cool_recipe": 0.0,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.004,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9877,
+        "purple_rgb": 0.4982,
+        "purple_pixels_matching_cool_control": 0.0,
+        "purple_pixels_matching_magenta_control": 0.0081
+      },
+      "T7": {
+        "warm_recipe": 0.003,
+        "cool_recipe": 0.0002,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0147,
+        "pure_yellow": 0.0,
+        "unmatched": 0.9821,
+        "purple_rgb": 0.3549,
+        "purple_pixels_matching_cool_control": 0.0005,
+        "purple_pixels_matching_magenta_control": 0.0415
+      },
+      "T8": {
+        "warm_recipe": 0.0,
+        "cool_recipe": 0.0604,
+        "pure_cyan": 0.0,
+        "pure_magenta": 0.0446,
+        "pure_yellow": 0.0,
+        "unmatched": 0.8951,
+        "purple_rgb": 1.0,
+        "purple_pixels_matching_cool_control": 0.0604,
+        "purple_pixels_matching_magenta_control": 0.0446
+      }
+    }
+  }
+]

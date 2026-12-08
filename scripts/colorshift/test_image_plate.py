@@ -1,0 +1,194 @@
+"""Image plate: prep sampling and orientation, box merging, the 3MF build and the G-code checker.
+Synthetic inputs only; no planner or slicer is needed."""
+import json
+import random
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'research/colorshift/image'))
+import build_image_plate as bp  # noqa: E402
+import prep_image  # noqa: E402
+import image_plate  # noqa: E402
+from image_plate import check, extrusion_samples, sha  # noqa: E402
+from metrics import read_meshes, topology  # noqa: E402
+
+C, M, Y, K = 0, 1, 2, 3
+
+
+def hexrgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def tiny_plan(sides=1):
+    """3 ribs x 4 rows; caps of 2 and 4 layers, so walls of 33 and 31 layers keep the tops level."""
+    g = dict(prep_image.GEOMETRY, row_mm=1., floor_cells=3, n_ribs=3, n_rows=4, width_mm=9., height_mm=4., sides=sides)
+    stacks = [[Y, M], [C, C, Y, Y], [M] * 33, [C, Y] * 15 + [C], [Y] * 31, [C] * 12, [K, M, Y]]
+    cap = [[0, 1, 0], [1, 1, 0], [0, 0, 0], [1, 0, 1]]
+    wall = [[2 if stacks[c] == stacks[0] else 3 for c in row] for row in cap]
+    wall_right = [[2 if stacks[c] == stacks[0] else 4 for c in row] for row in cap]
+    floor = [[5 if (r + i) % 2 else 6 for i in range(9)] for r in range(4)]
+    return {'geometry': g, 'stacks': stacks, 'cap': cap, 'floor': floor, 'wall_left': wall,
+            'wall_right': wall_right if sides == 2 else wall}
+
+
+class PrepTests(unittest.TestCase):
+    def test_orientation_cells_and_sides(self):
+        top = Image.new('RGB', (40, 20), (0, 0, 255))
+        top.paste((255, 0, 0), (0, 0, 40, 10))                  # image top (far edge) red
+        tilt = Image.new('RGB', (40, 20), (0, 0, 0))
+        tilt.paste((255, 255, 255), (0, 0, 20, 20))             # left half white
+        spec = prep_image.prepare(top, tilt, width_mm=31, row_mm=1., floor_cells=3)
+        g, t = spec['geometry'], spec['targets']
+        self.assertEqual((g['n_ribs'], g['width_mm'], g['n_rows'], g['sides']), (10, 30., 15, 1))
+        self.assertEqual(len(t['floor'][0]), 30)
+        self.assertEqual(len(t['cap'][0]), 10)
+        self.assertEqual(hexrgb(t['floor'][0][0]), (255, 0, 0))
+        self.assertEqual(hexrgb(t['cap'][-1][-1]), (0, 0, 255))
+        self.assertEqual(hexrgb(t['tilt_left'][3][0]), (255, 255, 255))
+        self.assertEqual(hexrgb(t['tilt_left'][3][-1]), (0, 0, 0))
+        self.assertEqual(t['tilt_right'], t['tilt_left'])
+        two = prep_image.prepare(top, tilt, Image.new('RGB', (40, 20), (0, 255, 0)), width_mm=31)
+        self.assertEqual(two['geometry']['sides'], 2)
+        self.assertEqual(hexrgb(two['targets']['tilt_right'][0][0]), (0, 255, 0))
+
+    def test_area_mean_is_linear_light(self):
+        im = Image.new('RGB', (2, 1))
+        im.putpixel((0, 0), (0, 0, 0))
+        im.putpixel((1, 0), (255, 255, 255))
+        spec = prep_image.prepare(im, im, width_mm=3, height_mm=1, floor_cells=1)
+        # half black, half white across one 3 mm period: linear mean 0.5 is sRGB 188, not 128
+        self.assertEqual(hexrgb(spec['targets']['tilt_left'][0][0]), (188, 188, 188))
+
+    def test_downsampling_is_linear_light(self):
+        # a fine black/white checkerboard, 10x the raster resolution: shrinking it must average in linear light
+        im = Image.new('RGB', (300, 100))
+        im.putdata([(255,) * 3 if (x + y) % 2 else (0,) * 3 for y in range(100) for x in range(300)])
+        spec = prep_image.prepare(im, im, width_mm=3, height_mm=1, floor_cells=1)
+        for v in hexrgb(spec['targets']['tilt_left'][0][0]):
+            self.assertAlmostEqual(v, 188, delta=1)
+
+
+class MergeTests(unittest.TestCase):
+    def test_boxes_cover_every_cell_exactly_once(self):
+        rnd = random.Random(7)
+        cells = {(c, r, k): rnd.choice((C, M, Y, K, K, K)) for c in range(6) for r in range(5) for k in range(8)
+                 if not (c == 2 and k > 5)}
+        boxes = bp.merge(cells)
+        seen = {}
+        for t, c0, c1, r0, r1, k0, k1 in boxes:
+            for c in range(c0, c1):
+                for r in range(r0, r1):
+                    for k in range(k0, k1):
+                        self.assertNotIn((c, r, k), seen)
+                        seen[(c, r, k)] = t
+        self.assertEqual(seen, cells)
+        self.assertLess(len(boxes), len(cells))
+
+
+class BuildTests(unittest.TestCase):
+    def test_level_ribs_and_closed_solids(self):
+        for sides in (1, 2):
+            plan = tiny_plan(sides)
+            cells = bp.cell_tools(plan)
+            xs, kinds = bp.column_edges(plan['geometry'])
+            for col, (kind, p, i) in enumerate(kinds):
+                height = max(k for (c, _, k) in cells if c == col) + 1
+                self.assertEqual(height, 12 + 36 if kind == 'rib' else 12)
+            # row 1, first rib (4-layer cap): with two sides the right half carries the right-hand wall
+            self.assertEqual(cells[(1, 1, 12)], Y if sides == 2 else C)
+            self.assertEqual(cells[(0, 1, 12)], C)
+            # row 0, first rib has the 2-layer cap, so its 33-layer wall still ends level with the others
+            self.assertEqual([cells[(0, 0, k)] for k in range(44, 48)], [M, K, Y, M])
+            with tempfile.TemporaryDirectory() as d:
+                out = Path(d) / 'tiny.3mf'
+                plate, boxes, size = bp.build(plan)
+                self.assertEqual(bp.overlaps(plate), [])
+                bp.write_3mf(plate, size, ROOT / 'research/colorshift/source-settings', out, 'test')
+                topology(read_meshes(out))
+
+    def test_overlap_check_finds_an_injected_box(self):
+        plate, _, _ = bp.build(tiny_plan())
+        plate.box(C, bp.MARGIN + .2, 14, .4, 1, bp.BASE + 13 * bp.STEP, .3)   # into the first rib
+        self.assertTrue(bp.overlaps(plate))
+
+    def test_short_wall_is_refused(self):
+        plan = tiny_plan()
+        plan['stacks'][3] = plan['stacks'][3][:-1]
+        with self.assertRaises(AssertionError):
+            bp.cell_tools(plan)
+
+
+class CheckerTests(unittest.TestCase):
+    def gcode(self, plan, layout, swap=None):
+        """One extruding move along Y through the middle of every cell-layer, with its planned tool."""
+        g = plan['geometry']
+        xs, _ = bp.column_edges(g)
+        rx, ry = layout['ox'] + layout['relief_origin'][0], layout['oy'] + layout['relief_origin'][1]
+        by_layer = {}
+        for (c, r, k), t in bp.cell_tools(plan).items():
+            by_layer.setdefault(k, []).append((c, r, t if (c, r, k) != swap else (t + 1) % 4))
+        lines = ['M83']
+        for k in sorted(by_layer):
+            lines.append(f';Z:{layout["base_mm"] + (k + 1) * bp.STEP:.2f}')
+            for c, r, t in sorted(by_layer[k], key=lambda v: v[2]):
+                x = rx + (xs[c] + xs[c + 1]) / 2
+                y = ry + (g['n_rows'] - 1 - r) * g['row_mm']
+                lines += [f'T{t}', f'G1 X{x:.3f} Y{y + .2:.3f}', f'G1 X{x:.3f} Y{y + .8:.3f} E0.02']
+        return lines
+
+    def test_planned_paths_pass_and_a_swapped_cell_fails(self):
+        plan = tiny_plan(2)
+        layout = {'ox': 80., 'oy': 90., 'relief_origin': [bp.MARGIN, bp.MARGIN + bp.STRIP], 'base_mm': bp.BASE}
+        ok = check(plan, layout, self.gcode(plan, layout))
+        self.assertEqual((ok['wrong'], ok['sampled'], ok['cell_layers']), (0, len(bp.cell_tools(plan)), len(bp.cell_tools(plan))))
+        bad = check(plan, layout, self.gcode(plan, layout, swap=(1, 2, 20)))
+        self.assertEqual(bad['wrong'], 1)
+        self.assertEqual(bad['first_errors'][0]['layer_above_base'], 21)
+
+
+class WriterAndCheckerTests(unittest.TestCase):
+    def test_unused_filament_gets_no_object(self):
+        plate = bp.Plate()
+        plate.box(C, 0, 0, 5, 5, 0, 1)
+        plate.box(Y, 6, 0, 5, 5, 0, 1)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'two.3mf'
+            bp.write_3mf(plate, (12, 6), ROOT / 'research/colorshift/source-settings', out, 'test')
+            with zipfile.ZipFile(out) as z:
+                ms = z.read('Metadata/model_settings.config').decode()
+        self.assertIn('<metadata key="extruder" value="1"/>', ms)
+        self.assertIn('<metadata key="extruder" value="3"/>', ms)
+        self.assertNotIn('<metadata key="extruder" value="2"/>', ms)
+        self.assertIn('filament_maps" value="1 1 1 1"', ms)          # one entry per slot, used or not
+        with self.assertRaises(ValueError):
+            bp.write_3mf(bp.Plate(), (12, 6), ROOT / 'research/colorshift/source-settings', Path(d) / 'none.3mf', 'test')
+
+    def test_checker_fails_when_the_slice_covers_nothing(self):
+        plan = tiny_plan()
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 'p.json').write_text(json.dumps(plan))
+            (d / 'm.3mf').write_bytes(b'model')
+            (d / 'm.layout.json').write_text(json.dumps({
+                'ox': 80., 'oy': 90., 'relief_origin': [bp.MARGIN, bp.MARGIN + bp.STRIP], 'base_mm': bp.BASE,
+                'plan_sha256': sha(d / 'p.json')}))
+            with zipfile.ZipFile(d / 's.3mf', 'w') as z:
+                z.writestr('Metadata/plate_1.gcode', '; empty slice\nM83\n')
+            self.assertEqual(image_plate.main([str(d / 'p.json'), str(d / 'm.3mf'), '--sliced', str(d / 's.3mf')]), 1)
+
+
+class GcodeTests(unittest.TestCase):
+    def test_absolute_extrusion_is_refused(self):
+        lines = [';Z:0.52', 'T0', 'M83', 'G1 X1 Y1', 'G1 X2 Y1 E0.1']
+        self.assertEqual(len(list(extrusion_samples(lines, .44, 4))), 20)
+        with self.assertRaises(ValueError):
+            list(extrusion_samples(lines + ['M82', 'G1 X3 Y1 E5.2'], .44, 4))
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+.venv-colorshift/
+test-results/
+.slicer-datadir/
+research/feasibility/sim/slabs.json

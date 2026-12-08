@@ -1,0 +1,63 @@
+name: ColorShift regression gate
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  colorshift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r candidate/research/colorshift/requirements.txt
+      - name: Check the benchmark detects known faults
+        run: python -m unittest discover -s candidate/scripts/colorshift -p 'test_*.py' -v
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+      - name: Evaluate candidate export against base-branch evaluator
+        shell: bash
+        run: |
+          if [ -f trusted/scripts/colorshift/mixed.py ]; then
+            python trusted/scripts/colorshift/bench.py --generator "$PWD/candidate/research/colorshift/build_mixed_plate.py" --settings "$PWD/candidate/research/colorshift/source-settings" --out "$PWD/evidence"
+          else
+            echo 'Bootstrap/push run: evaluator is from the candidate. First introduction requires review.'
+            python candidate/scripts/colorshift/bench.py --out "$PWD/evidence"
+          fi
+      - name: Check rectangular front and angled views
+        run: |
+          python candidate/research/colorshift/build_mixed_plate.py candidate/research/colorshift/source-settings evidence/CS3.3mf --rectangular
+          python candidate/scripts/colorshift/rectangular.py evidence/CS3.3mf > evidence/CS3-report.json
+      - name: Compare CS4 exported meshes to projected mixed material at seven angles
+        run: |
+          python candidate/research/colorshift/build_mixed_plate.py candidate/research/colorshift/source-settings evidence/CS4.3mf --cs4
+          python candidate/scripts/colorshift/rectangular.py evidence/CS4.3mf --cs4 > evidence/CS4-report.json
+      - name: Verify CS5 shape projections from the exported mesh
+        run: |
+          python candidate/research/colorshift/build_mixed_plate.py candidate/research/colorshift/source-settings evidence/CS5.3mf --cs5
+          python candidate/scripts/colorshift/shape_bench.py evidence/CS5.3mf > evidence/CS5-report.json
+      - name: Verify geometry-matched pure and mixed controls
+        run: |
+          python candidate/research/colorshift/build_mixed_plate.py candidate/research/colorshift/source-settings evidence/Recipe-controls.3mf --recipe-controls
+          python candidate/scripts/colorshift/recipe_bench.py evidence/Recipe-controls.3mf > evidence/recipe-control-report.json
+      - name: Validate end-filled post extrusion and finite wall coverage
+        run: python candidate/scripts/colorshift/bench.py --campaign posts --out evidence/posts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: colorshift-model-evidence
+          path: |
+            evidence/
+          if-no-files-found: warn
+          retention-days: 14

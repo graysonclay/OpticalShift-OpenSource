@@ -1,0 +1,38 @@
+# OpticalShift
+
+OpticalShift makes FDM prints that show one colour or image straight on and another when you tilt them across raised ribs. This repository holds the plate generators, an any-angle rib model, an open colour model for filament layers, slicer and photo checkers, and the plates printed so far.
+
+## How it works
+
+- **A flat colour stack can't shift.** Tilting a flat print changes its colour by only about 2 dE [sim]. The effect needs relief.
+- **Ribs make the shift.** Ribs run front to back. Straight down you see the rib caps and the groove floors. Tilted about 45° across the ribs, the floors are hidden and you see the cap tops plus the wall facing you.
+- **Current geometry:** ribs 0.84 mm wide (two beads) on a 3 mm pitch, 36 layers of 0.08 mm tall, on a 12-layer floor and a 0.44 mm black base. Caps and floors are planned colour stacks; rib walls are layer sequences chosen for the tilt colour.
+- **Evidence labels:** every claim is tagged [sim], [slicer], [paper] or [print]. Simulations rank designs; only photos of real prints decide.
+
+## What's here
+
+- **View test (5-slot):** [print guide](research/colorshift/PRINT-VIEW-TEST.md). Predicts every tilt angle with an occlusion model after Perroni-Scharf & Rusinkiewicz (SIGGRAPH 2023), tests whether a white or black core bead stops the two tilt images mixing through clear filament, and measures each filament's side-on wall colour on five single-filament tiles ([generator and model](research/colorshift/view/), [checker](scripts/colorshift/view_plate_check.py)).
+- **Image plates (5-slot):** `research/colorshift/view/make_image_plate.py` turns one image for straight down and one (or two) for the tilt into a Kobra X plate.
+- **Open optics:** [OPTICS.md](research/colorshift/OPTICS.md). The planners take each filament's hex colour and TD and predict layer colours with a simple Kubelka-Munk model (`view/optics.py`). Any other colour model can plug in as a local command.
+- **Printed and earlier plates:** [CS3 observations and photos](research/colorshift/cs3-observations/) (CS3 showed a visible shift), [CS4](research/colorshift/PRINT-CS4.md), [CS5](research/colorshift/PRINT-CS5.md), [sheet walls](research/colorshift/PRINT-SHEET-WALLS.md) (printed; judged worse than layer bands), [posts](research/colorshift/PRINT-POSTS.md), [recipe controls](research/colorshift/PRINT-RECIPE-CONTROLS.md), and the [CS0 feasibility study](research/feasibility/PLAN.md).
+- **Benchmark:** [guide](research/colorshift/README.md).
+
+## Run it
+
+From the repository root, with Python 3.9 or later:
+
+```sh
+python3 -m venv .venv-colorshift
+. .venv-colorshift/bin/activate
+python -m pip install -r research/colorshift/requirements.txt
+python -m unittest discover -s scripts/colorshift -p 'test_*.py'
+python research/colorshift/view/make_view_test.py OUT --filaments research/colorshift/filaments/example-5slot.json
+```
+
+Replace the example filament file with your own spools' hex and TD. Slice the 3MF in Anycubic Slicer Next with arrange and orient off, then check the slice with `scripts/colorshift/view_plate_check.py`. Everything runs locally.
+
+GitHub Actions runs the tests and the plate benchmarks on pushes and pull requests to main.
+
+## Licence
+
+Copyright (C) 2026 graysonclay. OpticalShift is free and open-source software under the [GNU Affero General Public License v3.0](LICENSE): you may use, study, change and share it, and sell prints made with it. Anyone who distributes it, or a changed version, or runs a changed version as a network service, must release their source under the same licence.

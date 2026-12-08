@@ -1,0 +1,11 @@
+{
+  "name": "opticalshift",
+  "private": true,
+  "scripts": {
+    "benchmark:colorshift": "python3 scripts/colorshift/bench.py",
+    "benchmark:colorshift:posts": "python3 scripts/colorshift/bench.py --campaign posts --out test-results/colorshift-posts",
+    "benchmark:colorshift:posts:watch": "python3 scripts/colorshift/bench.py --campaign posts --watch --out test-results/colorshift-posts",
+    "benchmark:colorshift:watch": "python3 scripts/colorshift/bench.py --watch",
+    "test:colorshift": "python3 -m unittest discover -s scripts/colorshift -p 'test_*.py' -v"
+  }
+}

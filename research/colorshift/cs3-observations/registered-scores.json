@@ -1,0 +1,298 @@
+{
+  "estimated_focal_px": 952.9002431183483,
+  "photos": [
+    {
+      "sha256": "5a41d44b6c6e116a3f8b574e7d96cf350b100f0b75af672151f94b6175e32e86",
+      "held_out_control_rms_px": 3.5789169210480822
+    },
+    {
+      "sha256": "7e5195aedf8d2ff61629ebeba0ea3694905a2ea2ff368faffc48f716479997b5",
+      "held_out_control_rms_px": 2.7374652200725045
+    },
+    {
+      "sha256": "55d95ba8585dd64f8434693cf168fa022567c6ed93faae69f2e7af113a1fb50f",
+      "held_out_control_rms_px": 7.9758365155741515
+    }
+  ],
+  "tiles": {
+    "T0": [
+      {
+        "estimated_cross_rib_deg": -35.9,
+        "purple_pct": [
+          24.95,
+          32.14,
+          37.21
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 13.6,
+        "purple_pct": [
+          1.82,
+          4.58,
+          7.06
+        ],
+        "front_stripe_score": [
+          26.78,
+          32.97,
+          34.94
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 54.0,
+        "purple_pct": [
+          61.08,
+          63.74,
+          65.95
+        ]
+      }
+    ],
+    "T1": [
+      {
+        "estimated_cross_rib_deg": -45.5,
+        "purple_pct": [
+          36.18,
+          42.09,
+          48.64
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 2.6,
+        "purple_pct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "front_stripe_score": [
+          11.26,
+          11.86,
+          12.45
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 47.6,
+        "purple_pct": [
+          47.65,
+          50.98,
+          54.23
+        ]
+      }
+    ],
+    "T2": [
+      {
+        "estimated_cross_rib_deg": -52.7,
+        "purple_pct": [
+          34.38,
+          39.77,
+          45.7
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": -8.6,
+        "purple_pct": [
+          0.21,
+          0.44,
+          1.56
+        ],
+        "front_stripe_score": [
+          27.9,
+          28.34,
+          29.42
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 39.2,
+        "purple_pct": [
+          28.28,
+          34.81,
+          38.86
+        ]
+      }
+    ],
+    "T3": [
+      {
+        "estimated_cross_rib_deg": -58.1,
+        "purple_pct": [
+          12.91,
+          19.55,
+          27.16
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": -19.1,
+        "purple_pct": [
+          9.78,
+          12.55,
+          14.58
+        ],
+        "front_stripe_score": [
+          58.4,
+          58.93,
+          62.95
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 28.2,
+        "purple_pct": [
+          16.45,
+          20.43,
+          23.61
+        ]
+      }
+    ],
+    "T4": [
+      {
+        "estimated_cross_rib_deg": -35.9,
+        "purple_pct": [
+          46.73,
+          52.19,
+          56.71
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 13.6,
+        "purple_pct": [
+          11.41,
+          14.02,
+          16.05
+        ],
+        "front_stripe_score": [
+          35.01,
+          38.42,
+          38.65
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 54.0,
+        "purple_pct": [
+          65.13,
+          68.13,
+          70.49
+        ]
+      }
+    ],
+    "T5": [
+      {
+        "estimated_cross_rib_deg": -45.5,
+        "purple_pct": [
+          52.68,
+          55.89,
+          59.11
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 2.6,
+        "purple_pct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "front_stripe_score": [
+          27.19,
+          28.28,
+          29.2
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 47.6,
+        "purple_pct": [
+          54.74,
+          57.82,
+          61.87
+        ]
+      }
+    ],
+    "T6": [
+      {
+        "estimated_cross_rib_deg": -52.7,
+        "purple_pct": [
+          34.2,
+          43.88,
+          52.94
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": -8.6,
+        "purple_pct": [
+          2.9,
+          4.22,
+          6.38
+        ],
+        "front_stripe_score": [
+          41.22,
+          47.51,
+          49.16
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 39.2,
+        "purple_pct": [
+          43.31,
+          49.92,
+          53.65
+        ]
+      }
+    ],
+    "T7": [
+      {
+        "estimated_cross_rib_deg": -58.1,
+        "purple_pct": [
+          14.68,
+          26.9,
+          37.37
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": -19.1,
+        "purple_pct": [
+          20.88,
+          23.97,
+          27.18
+        ],
+        "front_stripe_score": [
+          58.3,
+          61.5,
+          65.35
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 28.2,
+        "purple_pct": [
+          29.38,
+          35.13,
+          38.94
+        ]
+      }
+    ],
+    "T8": [
+      {
+        "estimated_cross_rib_deg": -35.9,
+        "purple_pct": [
+          25.89,
+          29.46,
+          31.79
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 13.6,
+        "purple_pct": [
+          63.05,
+          64.56,
+          66.37
+        ],
+        "front_stripe_score": [
+          43.02,
+          44.55,
+          45.16
+        ]
+      },
+      {
+        "estimated_cross_rib_deg": 54.0,
+        "purple_pct": [
+          100.0,
+          100.0,
+          100.0
+        ]
+      }
+    ]
+  }
+}

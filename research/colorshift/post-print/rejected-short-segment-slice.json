@@ -1,0 +1,95 @@
+{
+  "model_sha256": "99e14fef3c2c5a849895827eb6da4af370bfa445b3c6472dec6ee08bda7f39a9",
+  "sliced_sha256": "4250e15eb741a422ed0035925e36c9d1c4cbacd95356562b0cf383b7e47fee9e",
+  "slice": {
+    "tiles": {
+      "T0": {
+        "tools": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "top_z": 3.24,
+        "extruded_mm": 328.7600523310797
+      },
+      "T1": {
+        "tools": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "top_z": 3.24,
+        "extruded_mm": 356.9490454827289
+      },
+      "T2": {
+        "tools": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "top_z": 4.2,
+        "extruded_mm": 432.1057684473995
+      }
+    },
+    "seconds": 6189,
+    "grams": 15.2,
+    "settings_sha256": "949344def8591a479756ba72f43d601da327f6d9f0630dd32841720277b9f1ca",
+    "warnings": [
+      {
+        "msg": "bed_temperature_too_high_than_filament",
+        "level": "1",
+        "error_code": "1000C001"
+      }
+    ]
+  },
+  "coupons": {
+    "T0": {
+      "posts": 60,
+      "post_layers": 1620,
+      "minimum_volume_ratio": 0.41015994943244466,
+      "median_volume_ratio": 0.7577577470757404,
+      "worst_absolute_volume_error": 0.5898400505675554,
+      "wrong_tool_volume_fraction": 0.0,
+      "stray_centerline_volume_mm3": 0.0,
+      "floor_correct_tool_fraction": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "passes": false
+    },
+    "T1": {
+      "posts": 8,
+      "post_layers": 216,
+      "minimum_volume_ratio": 0.9006577982452929,
+      "median_volume_ratio": 0.910138617637513,
+      "worst_absolute_volume_error": 0.0993422017547071,
+      "wrong_tool_volume_fraction": 0.0,
+      "stray_centerline_volume_mm3": 0.0,
+      "floor_correct_tool_fraction": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "passes": true
+    },
+    "T2": {
+      "posts": 234,
+      "post_layers": 9126,
+      "minimum_volume_ratio": 0.8831894386251364,
+      "median_volume_ratio": 0.8954037606486719,
+      "worst_absolute_volume_error": 0.11681056137486356,
+      "wrong_tool_volume_fraction": 0.0,
+      "stray_centerline_volume_mm3": 0.0,
+      "floor_correct_tool_fraction": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "passes": true
+    }
+  }
+}

@@ -1,0 +1,727 @@
+{
+  "model_sha256": "e17f79be88844652f30c8b8616c1eff3c6e046f8dfa45219098d2535324f2572",
+  "slice_sha256": "1fb785763e072c8625c476badee47ee8ae99fae988df5467bbce22d5398a20fd",
+  "grid_mm": 0.025,
+  "scenarios": {
+    "nominal": {},
+    "rectangle": {
+      "stadium": false
+    },
+    "minus5pct": {
+      "scale": 0.95
+    },
+    "plus5pct": {
+      "scale": 1.05
+    },
+    "cyan_shift_0.08mm": {
+      "cyan_shift": 0.08
+    },
+    "narrow_cap": {
+      "cap_scale": 0.9
+    },
+    "shift_and_narrow_cap": {
+      "cyan_shift": 0.08,
+      "cap_scale": 0.9
+    }
+  },
+  "tiles": {
+    "T0": {
+      "nominal": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0001375
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6483625,
+            "cyan": 0.20843541666666668,
+            "magenta": 0.43992708333333336,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.44166666666666665,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6483625,
+            "cyan": 0.20843541666666668,
+            "magenta": 0.43992708333333336,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.44166666666666665,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "rectangle": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0046770833333333334
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6603229166666666,
+            "cyan": 0.207975,
+            "magenta": 0.4523479166666667,
+            "uncovered": 0.0020166666666666666
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6603229166666666,
+            "cyan": 0.207975,
+            "magenta": 0.4523479166666667,
+            "uncovered": 0.0020166666666666666
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "minus5pct": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.004691666666666667
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6603229166666666,
+            "cyan": 0.207975,
+            "magenta": 0.4523479166666667,
+            "uncovered": 0.0020166666666666666
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6603229166666666,
+            "cyan": 0.207975,
+            "magenta": 0.4523479166666667,
+            "uncovered": 0.0020166666666666666
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "plus5pct": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 6.25e-05
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6482125,
+            "cyan": 0.20839166666666667,
+            "magenta": 0.4398208333333333,
+            "uncovered": 0.0
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.44166666666666665,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6482125,
+            "cyan": 0.20839166666666667,
+            "magenta": 0.4398208333333333,
+            "uncovered": 0.0
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.44166666666666665,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "cyan_shift_0.08mm": {
+        "0": {
+          "whole": {
+            "wall": 0.025,
+            "cyan": 0.025,
+            "magenta": 0.0,
+            "uncovered": 0.0001375
+          },
+          "center": {
+            "wall": 0.025,
+            "cyan": 0.025,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.026649939471053895,
+            "center": 0.02666666666666649
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6451354166666666,
+            "cyan": 8.333333333333333e-05,
+            "magenta": 0.6450520833333333,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.0,
+            "magenta": 0.65,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.65153125,
+            "cyan": 0.40335208333333333,
+            "magenta": 0.24817916666666667,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.65,
+            "cyan": 0.4,
+            "magenta": 0.25,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "narrow_cap": {
+        "0": {
+          "whole": {
+            "wall": 0.033166666666666664,
+            "cyan": 0.0,
+            "magenta": 0.033166666666666664,
+            "uncovered": 0.0001375
+          },
+          "center": {
+            "wall": 0.03333333333333333,
+            "cyan": 0.0,
+            "magenta": 0.03333333333333333,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.02465600656196133,
+            "center": 0.024743450315479087
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6631645833333333,
+            "cyan": 0.20845,
+            "magenta": 0.4547145833333333,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6631645833333333,
+            "cyan": 0.20845,
+            "magenta": 0.4547145833333333,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.20833333333333334,
+            "magenta": 0.4583333333333333,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "shift_and_narrow_cap": {
+        "0": {
+          "whole": {
+            "wall": 0.058166666666666665,
+            "cyan": 0.025,
+            "magenta": 0.033166666666666664,
+            "uncovered": 0.0001375
+          },
+          "center": {
+            "wall": 0.058333333333333334,
+            "cyan": 0.025,
+            "magenta": 0.03333333333333333,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.051305946033015117,
+            "center": 0.05141011698214558
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6599229166666667,
+            "cyan": 8.333333333333333e-05,
+            "magenta": 0.6598395833333334,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.0,
+            "magenta": 0.6666666666666666,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6663625,
+            "cyan": 0.41058541666666665,
+            "magenta": 0.2557770833333333,
+            "uncovered": 2.0833333333333334e-06
+          },
+          "center": {
+            "wall": 0.6666666666666666,
+            "cyan": 0.4083333333333333,
+            "magenta": 0.25833333333333336,
+            "uncovered": 0.0
+          }
+        }
+      }
+    },
+    "T1": {
+      "nominal": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.00018333333333333334
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.65884375,
+            "cyan": 0.20128125,
+            "magenta": 0.4575625,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.65884375,
+            "cyan": 0.20128125,
+            "magenta": 0.4575625,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "rectangle": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0065375
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.00018790849673202615
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6575333333333333,
+            "cyan": 0.20087916666666666,
+            "magenta": 0.4566541666666667,
+            "uncovered": 0.002021875
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6575333333333333,
+            "cyan": 0.20087916666666666,
+            "magenta": 0.4566541666666667,
+            "uncovered": 0.002021875
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "minus5pct": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0066625
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.00037173202614379085
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6575541666666667,
+            "cyan": 0.20087916666666666,
+            "magenta": 0.456675,
+            "uncovered": 0.002021875
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6575541666666667,
+            "cyan": 0.20087916666666666,
+            "magenta": 0.456675,
+            "uncovered": 0.002021875
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.2,
+            "magenta": 0.4625,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "plus5pct": {
+        "0": {
+          "whole": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 7.5e-05
+          },
+          "center": {
+            "wall": 0.0,
+            "cyan": 0.0,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.0,
+            "center": 0.0
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6372833333333333,
+            "cyan": 0.20228541666666666,
+            "magenta": 0.43499791666666665,
+            "uncovered": 0.0
+          },
+          "center": {
+            "wall": 0.6375,
+            "cyan": 0.2,
+            "magenta": 0.4375,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6372833333333333,
+            "cyan": 0.20228541666666666,
+            "magenta": 0.43499791666666665,
+            "uncovered": 0.0
+          },
+          "center": {
+            "wall": 0.6375,
+            "cyan": 0.2,
+            "magenta": 0.4375,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "cyan_shift_0.08mm": {
+        "0": {
+          "whole": {
+            "wall": 0.037525,
+            "cyan": 0.037525,
+            "magenta": 0.0,
+            "uncovered": 0.00018333333333333334
+          },
+          "center": {
+            "wall": 0.0375,
+            "cyan": 0.0375,
+            "magenta": 0.0,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.039966037642961694,
+            "center": 0.03999999999999984
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6554666666666666,
+            "cyan": 0.012425,
+            "magenta": 0.6430416666666666,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.0125,
+            "magenta": 0.65,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6621541666666667,
+            "cyan": 0.39219583333333335,
+            "magenta": 0.26995833333333336,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6625,
+            "cyan": 0.3875,
+            "magenta": 0.275,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "narrow_cap": {
+        "0": {
+          "whole": {
+            "wall": 0.02515,
+            "cyan": 0.0,
+            "magenta": 0.02515,
+            "uncovered": 0.00018333333333333334
+          },
+          "center": {
+            "wall": 0.025,
+            "cyan": 0.0,
+            "magenta": 0.025,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.02240163165327581,
+            "center": 0.02221599562529628
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6818291666666667,
+            "cyan": 0.20137291666666668,
+            "magenta": 0.48045625,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6875,
+            "cyan": 0.2,
+            "magenta": 0.4875,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6818291666666667,
+            "cyan": 0.20137291666666668,
+            "magenta": 0.48045625,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6875,
+            "cyan": 0.2,
+            "magenta": 0.4875,
+            "uncovered": 0.0
+          }
+        }
+      },
+      "shift_and_narrow_cap": {
+        "0": {
+          "whole": {
+            "wall": 0.062675,
+            "cyan": 0.037525,
+            "magenta": 0.02515,
+            "uncovered": 0.00018333333333333334
+          },
+          "center": {
+            "wall": 0.0625,
+            "cyan": 0.0375,
+            "magenta": 0.025,
+            "uncovered": 0.0
+          },
+          "polygon_wall_fraction": {
+            "whole": 0.06236766929623755,
+            "center": 0.06221599562529612
+          }
+        },
+        "-45": {
+          "whole": {
+            "wall": 0.6783604166666667,
+            "cyan": 0.012425,
+            "magenta": 0.6659354166666667,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6875,
+            "cyan": 0.0125,
+            "magenta": 0.675,
+            "uncovered": 0.0
+          }
+        },
+        "45": {
+          "whole": {
+            "wall": 0.6851854166666667,
+            "cyan": 0.3923333333333333,
+            "magenta": 0.29285208333333335,
+            "uncovered": 4.166666666666667e-06
+          },
+          "center": {
+            "wall": 0.6875,
+            "cyan": 0.3875,
+            "magenta": 0.3,
+            "uncovered": 0.0
+          }
+        }
+      }
+    }
+  },
+  "nominal_polygon_walls": {
+    "T0": {
+      "-45": {
+        "whole": 0.6559881778813736,
+        "center": 0.6596651540324393
+      },
+      "45": {
+        "whole": 0.655987959147059,
+        "center": 0.6596651540324393
+      }
+    },
+    "T1": {
+      "-45": {
+        "whole": 0.6486469147619065,
+        "center": 0.6515673264896691
+      },
+      "45": {
+        "whole": 0.6486469147619064,
+        "center": 0.6515673264896689
+      }
+    }
+  }
+}

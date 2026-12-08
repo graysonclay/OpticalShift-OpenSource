@@ -1,0 +1,437 @@
+{
+  "photo_sha256": "7e5195aedf8d2ff61629ebeba0ea3694905a2ea2ff368faffc48f716479997b5",
+  "tiles": {
+    "T0": {
+      "median_within_rib_lightness_fraction": [
+        0.5531,
+        0.5734,
+        0.5883
+      ],
+      "lightness_rms": [
+        8.4062,
+        8.5992,
+        8.5997
+      ],
+      "fixed_luminance_chroma_rms": [
+        7.4122,
+        7.6641,
+        8.1988
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.5307,
+        0.5527,
+        0.5534
+      ],
+      "phase_prediction_R2": [
+        0.1893,
+        0.2031,
+        0.2081
+      ]
+    },
+    "T1": {
+      "median_within_rib_lightness_fraction": [
+        0.8217,
+        0.8304,
+        0.8399
+      ],
+      "lightness_rms": [
+        6.4077,
+        6.4458,
+        6.4619
+      ],
+      "fixed_luminance_chroma_rms": [
+        2.5704,
+        2.5774,
+        2.7338
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.8082,
+        0.8219,
+        0.83
+      ],
+      "phase_prediction_R2": [
+        0.0521,
+        0.0853,
+        0.1098
+      ]
+    },
+    "T2": {
+      "median_within_rib_lightness_fraction": [
+        0.7664,
+        0.7666,
+        0.7699
+      ],
+      "lightness_rms": [
+        10.7984,
+        10.8205,
+        10.8225
+      ],
+      "fixed_luminance_chroma_rms": [
+        5.0495,
+        5.1234,
+        5.2946
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.7413,
+        0.7493,
+        0.7516
+      ],
+      "phase_prediction_R2": [
+        0.3781,
+        0.4128,
+        0.4205
+      ]
+    },
+    "T3": {
+      "median_within_rib_lightness_fraction": [
+        0.7967,
+        0.8068,
+        0.826
+      ],
+      "lightness_rms": [
+        23.7024,
+        23.7773,
+        23.8361
+      ],
+      "fixed_luminance_chroma_rms": [
+        15.4185,
+        16.132,
+        17.3223
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.8124,
+        0.8227,
+        0.8273
+      ],
+      "phase_prediction_R2": [
+        0.9122,
+        0.9329,
+        0.955
+      ]
+    },
+    "T4": {
+      "median_within_rib_lightness_fraction": [
+        0.7103,
+        0.7381,
+        0.7492
+      ],
+      "lightness_rms": [
+        15.029,
+        16.5316,
+        16.8792
+      ],
+      "fixed_luminance_chroma_rms": [
+        14.5876,
+        15.4337,
+        15.9102
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.6909,
+        0.7387,
+        0.7633
+      ],
+      "phase_prediction_R2": [
+        0.4967,
+        0.542,
+        0.5536
+      ]
+    },
+    "T5": {
+      "median_within_rib_lightness_fraction": [
+        0.8992,
+        0.9013,
+        0.9042
+      ],
+      "lightness_rms": [
+        13.2681,
+        13.439,
+        13.6374
+      ],
+      "fixed_luminance_chroma_rms": [
+        4.2581,
+        4.5815,
+        4.6674
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.9018,
+        0.903,
+        0.9078
+      ],
+      "phase_prediction_R2": [
+        0.398,
+        0.4355,
+        0.4676
+      ]
+    },
+    "T6": {
+      "median_within_rib_lightness_fraction": [
+        0.8658,
+        0.8808,
+        0.896
+      ],
+      "lightness_rms": [
+        21.4432,
+        22.8823,
+        23.2104
+      ],
+      "fixed_luminance_chroma_rms": [
+        9.2898,
+        9.9101,
+        10.0075
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.8688,
+        0.8853,
+        0.8983
+      ],
+      "phase_prediction_R2": [
+        0.7261,
+        0.7505,
+        0.7605
+      ]
+    },
+    "T7": {
+      "median_within_rib_lightness_fraction": [
+        0.8116,
+        0.825,
+        0.8321
+      ],
+      "lightness_rms": [
+        29.4111,
+        29.5913,
+        29.6757
+      ],
+      "fixed_luminance_chroma_rms": [
+        25.3976,
+        25.8823,
+        26.0253
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.8129,
+        0.8237,
+        0.832
+      ],
+      "phase_prediction_R2": [
+        0.9747,
+        0.9793,
+        0.9814
+      ]
+    },
+    "T8": {
+      "median_within_rib_lightness_fraction": [
+        0.362,
+        0.3628,
+        0.3651
+      ],
+      "lightness_rms": [
+        15.8447,
+        15.8991,
+        16.0742
+      ],
+      "fixed_luminance_chroma_rms": [
+        29.2287,
+        29.472,
+        29.5962
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.3536,
+        0.3603,
+        0.3638
+      ],
+      "phase_prediction_R2": [
+        0.9629,
+        0.965,
+        0.9713
+      ]
+    },
+    "T9": {
+      "median_within_rib_lightness_fraction": [
+        0.788,
+        0.802,
+        0.8295
+      ],
+      "lightness_rms": [
+        0.3595,
+        0.4349,
+        0.7157
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.168,
+        0.1866,
+        0.2209
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.8759,
+        0.9196,
+        0.9217
+      ],
+      "phase_prediction_R2": [
+        -0.8797,
+        -0.5772,
+        -0.4719
+      ]
+    },
+    "T10": {
+      "median_within_rib_lightness_fraction": [
+        0.5314,
+        0.5757,
+        0.6122
+      ],
+      "lightness_rms": [
+        0.3597,
+        0.4031,
+        0.4142
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.2409,
+        0.2672,
+        0.274
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.7518,
+        0.8011,
+        0.884
+      ],
+      "phase_prediction_R2": [
+        -0.1842,
+        -0.0212,
+        0.0513
+      ]
+    },
+    "T11": {
+      "median_within_rib_lightness_fraction": [
+        0.5626,
+        0.564,
+        0.5675
+      ],
+      "lightness_rms": [
+        13.9028,
+        14.4827,
+        15.2435
+      ],
+      "fixed_luminance_chroma_rms": [
+        18.5174,
+        19.4635,
+        20.5175
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.5684,
+        0.5686,
+        0.5691
+      ],
+      "phase_prediction_R2": [
+        0.9832,
+        0.9843,
+        0.9854
+      ]
+    },
+    "T12": {
+      "median_within_rib_lightness_fraction": [
+        0.3639,
+        0.402,
+        0.4499
+      ],
+      "lightness_rms": [
+        0.0997,
+        0.1057,
+        0.1252
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.2058,
+        0.2396,
+        0.3345
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.2444,
+        0.2835,
+        0.4049
+      ],
+      "phase_prediction_R2": [
+        -0.6546,
+        -0.5126,
+        -0.3736
+      ]
+    },
+    "T13": {
+      "median_within_rib_lightness_fraction": [
+        0.0813,
+        0.1224,
+        0.5174
+      ],
+      "lightness_rms": [
+        0.055,
+        0.0722,
+        0.0726
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.1781,
+        0.1829,
+        0.3439
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.0623,
+        0.3452,
+        0.3473
+      ],
+      "phase_prediction_R2": [
+        -0.9341,
+        -0.4402,
+        -0.1632
+      ]
+    },
+    "T14": {
+      "median_within_rib_lightness_fraction": [
+        0.4699,
+        0.4815,
+        0.6014
+      ],
+      "lightness_rms": [
+        0.159,
+        0.1696,
+        0.219
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.1698,
+        0.1797,
+        0.2333
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.1905,
+        0.4384,
+        0.556
+      ],
+      "phase_prediction_R2": [
+        -0.4999,
+        -0.3373,
+        -0.2897
+      ]
+    },
+    "T15": {
+      "median_within_rib_lightness_fraction": [
+        0.9351,
+        0.9513,
+        0.9583
+      ],
+      "lightness_rms": [
+        0.7498,
+        0.8523,
+        0.8905
+      ],
+      "fixed_luminance_chroma_rms": [
+        0.1641,
+        0.2116,
+        0.2222
+      ],
+      "lightness_fraction_of_lab_energy": [
+        0.9472,
+        0.9567,
+        0.9696
+      ],
+      "phase_prediction_R2": [
+        -0.8163,
+        -0.6062,
+        -0.5924
+      ]
+    }
+  }
+}
