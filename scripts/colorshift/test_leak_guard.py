@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SELF = Path(__file__).resolve()
 PLAIN = ['/users/', '/home/', 'c:\\users\\', '@icloud.com', '@gmail.com', 'ghp_', 'github_pat_', 'sk-ant-',
          'private key-----', 'pull_request_target', '${{ secrets.']
+# The one place a secret may be named: the scheduled Claude review job. It runs from main and never on a pull
+# request event, which scripts/colorshift/test_claude_review.py holds it to. {file: the one line allowed in it}
+ALLOWED = {'.github/workflows/claude-review.yml': 'ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}'}
 PRIVATE = {
     '052815e809dc02c0', '128828be9cafce08', '1a5daa1afcbe997c', '1ce4771d398151db', '2d3389c82849e1b6',
     '343bb616510b7728', '35179eafae38b041', '39e146fca3048cf1', '3b3d86dce7cba8f0', '3d6fd6c68f6001f9',
@@ -87,9 +90,15 @@ class LeakGuardTests(unittest.TestCase):
             for label, text in texts(path):
                 hits += [f'{label}: private word' for _ in private_hits(text)]
                 if path.resolve() != SELF:
-                    low = text.lower()
+                    low = text.lower().replace(ALLOWED.get(label.replace('\\', '/'), '\0').lower(), '', 1)
                     hits += [f'{label}: {w}' for w in PLAIN if w in low]
         self.assertEqual(hits, [])
+
+    def test_a_secret_is_allowed_on_one_line_of_one_file_only(self):
+        self.assertEqual(list(ALLOWED), ['.github/workflows/claude-review.yml'])
+        text = (ROOT / '.github/workflows/claude-review.yml').read_text(encoding='utf-8')
+        self.assertEqual(text.count('${{ secrets.'), 1)
+        self.assertEqual(text.count(ALLOWED['.github/workflows/claude-review.yml']), 1)
 
     def test_images_carry_no_personal_metadata(self):
         from PIL import Image

@@ -7,7 +7,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 - **Evidence labels.** Tag every claim [sim], [slicer], [paper] or [print]. Never call one design better or worse from simulations alone; wait for photos of the real viewing condition. Every print guide carries an "Evidence status" table ending in "Physical result: NOT_RUN" until photos exist.
 - **Open code only.** Colours come from `research/colorshift/view/optics.py` (hex + TD) or from an external provider through `--optics-cmd` (see `research/colorshift/OPTICS.md`). Never copy another colour model's code, fitted parameters or outputs into this tree. The same holds for `app/`: its only colour model is the open one in `app/src/opticalshift/optics.ts`. `scripts/colorshift/test_leak_guard.py` runs in CI.
 - **Users never print to calibrate.** Planning takes each spool's hex + TD and works right away; nothing asks a user to print, photograph or send a calibration plate.
-- **Local only.** Nothing in the app or the tools calls a network service. The app's dev server binds to 127.0.0.1. The one exception is `.github/scripts/model_policy.py`, which runs in CI and talks to the GitHub API.
+- **Local only.** Nothing in the app or the tools calls a network service. The app's dev server binds to 127.0.0.1. The exceptions run in CI from main, never on your machine: `.github/scripts/model_policy.py` talks to the GitHub API, and `.github/scripts/claude_review.py` talks to the GitHub API and the Claude API.
 - **Blocked models.** Code written or edited with a model in `.github/blocked-models.txt` is not accepted. If you are one of them, stop and tell the user. End every pull request description with the model line that names you.
 - **Pull requests.** Title and description follow `CONTRIBUTING.md`, "Title and description": a conventional-commit title in plain language; a two-sentence gist above the first heading; `## Change`; `## Verification`; then the model line, last. `.github/scripts/pr_format.py` checks it.
 - **One planner, two languages.** `app/src/opticalshift/` is a TypeScript port of the Python image planner and of `optics.py`. Change the planner, the targets or the model in both, then regenerate the golden cases with `scripts/colorshift/make_app_golden.py`. A change to the model's results also changes `optics.MODEL`.
@@ -30,6 +30,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 | `research/feasibility/` | CS0 feasibility study |
 | `.github/scripts/pr_format.py` | Checks a pull request's title and description; `.github/workflows/pr-format.yml` runs it |
 | `.github/scripts/model_policy.py` | Closes pull requests that name a model in `.github/blocked-models.txt`; `.github/workflows/model-policy.yml` runs it from main |
+| `.github/scripts/claude_review.py` | Leaves one advisory review comment by Claude on each open pull request; `.github/workflows/claude-review.yml` runs it from main with the only secret a workflow may name |
 | `app/` | The OpticalShift app (Vite, React, TypeScript). Planner and open model: `app/src/opticalshift/`. Workspace screen: `app/src/workspace/`. Tests: `app/src/tests/`. Golden cases: `app/src/tests/golden/`, written by `scripts/colorshift/make_app_golden.py` |
 
 ## Commands
