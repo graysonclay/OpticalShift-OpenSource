@@ -92,6 +92,8 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 
 ## What happens after you open a pull request
 
+An automated reviewer, CodeRabbit, may also comment on the pull request. It does not review drafts, and its reviews are not always automatic: the maintainer may have to ask for one. Treat its comments as suggestions: fix what is right, and say why where it is wrong. It does not approve or merge.
+
 1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
 2. **You sign the CLA** with the comment above.
 3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
