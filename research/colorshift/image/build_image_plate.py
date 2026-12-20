@@ -229,7 +229,7 @@ def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
           f'<metadata key="filament_map_mode" value="Auto For Flush"/><metadata key="filament_maps" value="{" ".join(["1"] * len(plate.parts))}"/>'
           f'<model_instance><metadata key="object_id" value="{assembly}"/><metadata key="instance_id" value="0"/>'
           '<metadata key="identify_id" value="8"/></model_instance></plate><assemble></assemble></config>')
-    ps = json.loads((shell / 'Metadata/project_settings.config').read_text())
+    ps = json.loads((shell / 'Metadata/project_settings.config').read_text(encoding='utf-8'))
     ps.update({'initial_layer_print_height': '0.2', 'layer_height': '0.08', 'wall_generator': 'arachne', 'wall_loops': '2',
                'top_shell_layers': '4', 'bottom_shell_layers': '4', 'initial_layer_line_width': '0.42', 'seam_position': 'back',
                'enable_support': '0', 'outer_wall_speed': '35', 'inner_wall_speed': '60', 'gap_infill_speed': '30',

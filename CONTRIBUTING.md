@@ -6,6 +6,14 @@ Only [@graysonclay](https://github.com/graysonclay) has merge access to `main`. 
 
 Please read [CLA.md](CLA.md) before you open a pull request. The public tree stays AGPL-3.0.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Ways to help
+
+- **Report a bug or suggest a change.** Open an [issue](https://github.com/graysonclay/OpticalShift-OpenSource/issues). For a larger change, open an issue first so the approach can be agreed before you write it.
+- **Print a plate and photograph it.** Almost everything here is [sim]. Photos of a real print under the real viewing condition are the evidence the project needs most.
+- **Fix or improve the code.** Issues labelled `good first issue` or `help wanted` are a good place to start.
+
 ## Contributor License Agreement (CLA)
 
 Before your pull request can be merged, you must agree to the [Contributor License Agreement](CLA.md).
@@ -81,6 +89,13 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 
 - **Change both.** A change to the planner, the image targets or the model goes into the Python and the TypeScript in the same pull request.
 - **Regenerate the golden cases.** Run `python scripts/colorshift/make_app_golden.py` and commit what it writes to `app/src/tests/golden/`. The app's tests replay those cases.
+
+## What happens after you open a pull request
+
+1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
+2. **You sign the CLA** with the comment above.
+3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
+4. **@graysonclay merges** once the checks pass and the review is done.
 
 ## Pull requests
 
