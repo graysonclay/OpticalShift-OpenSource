@@ -57,6 +57,12 @@ See [app/README.md](app/README.md) for more.
 
 GitHub Actions runs two workflows on pushes and pull requests to main: the Python tests (on Linux and Windows) with the plate benchmarks, and the app's type-check, tests and build (on Node 22 and 24).
 
+Three more workflows look at pull requests themselves:
+
+- **Pull request format** checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
+- **Claude review** leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block.
+- **Model policy** closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the tests, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
