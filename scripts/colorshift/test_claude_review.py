@@ -2,10 +2,14 @@
 """The Claude review job (.github/scripts/claude_review.py): what it reads and leaves out, how it keeps to its token
 limit, what it posts, and that its workflow can never run on a pull request event. No network: neither GitHub nor
 Claude is called."""
+import json
+import os
 import re
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / '.github/scripts'))
@@ -117,6 +121,119 @@ class Posting(unittest.TestCase):
         self.assertEqual(cr.marker([typed, mine]), (5, SHA, 3))
 
 
+class Hub:
+    """A stand-in for the GitHub API: open pull requests, their one changed file, and their comments."""
+
+    def __init__(self, *prs):
+        self.prs = {p['number']: p for p in prs}
+        self.comments = {n: [] for n in self.prs}
+        self.writes = []
+
+    def __call__(self, method, url, token, data=None, accept='application/vnd.github+json'):
+        path = url.split('/repos/' + REPO, 1)[1]
+        number = re.search(r'/(?:pulls|issues)/(\d+)', path)
+        n = int(number.group(1)) if number else None
+        first = int(re.search(r'[?&]page=(\d+)', path).group(1)) == 1 if 'page=' in path else True
+        if method == 'GET':
+            if '/contents/' in path:
+                return b'Open code only.\n' if 'CLAUDE.md' in path or 'a.py' in path else self.missing(url)
+            if path.startswith('/pulls?'):
+                return list(self.prs.values()) if first else []
+            if path.endswith('/files') or '/files?' in path:
+                return [{'filename': 'a.py', 'status': 'modified', 'patch': '@@ -1 +1 @@\n-a\n+b'}] if first else []
+            if '/comments' in path:
+                return self.comments[n] if first else []
+            return self.prs[n]
+        self.writes.append((method, path))
+        if method == 'POST':
+            self.comments[n].append({'id': 100 + n, 'user': {'login': cr.BOT}, 'body': data['body']})
+        else:
+            for c in (c for cs in self.comments.values() for c in cs if path.endswith(f"/{c['id']}")):
+                c['body'] = data['body']
+
+    def missing(self, url):
+        import urllib.error
+        raise urllib.error.HTTPError(url, 404, 'Not Found', None, None)
+
+
+def claude(stop_reason='end_turn', asked=None):
+    """A stand-in for the `anthropic` package whose client answers every review with one finding."""
+    answer = json.dumps({'summary': 'Read a.py.', 'findings': [
+        {'severity': 'bug', 'path': 'a.py', 'line': 1, 'title': 'Wrong letter', 'detail': 'b should be a.'}]})
+
+    class Stream:
+        def __init__(self, **kw):
+            (asked if asked is not None else []).append(kw)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get_final_message(self):
+            return types.SimpleNamespace(stop_reason=stop_reason, model='claude-haiku-5-5', content=[types.SimpleNamespace(type='text', text=answer)],
+                                         usage=types.SimpleNamespace(input_tokens=1200, output_tokens=300))
+
+    messages = types.SimpleNamespace(stream=Stream, count_tokens=lambda **kw: types.SimpleNamespace(input_tokens=1200))
+    errors = {name: type(name, (Exception,), {}) for name in ('RateLimitError', 'APIStatusError', 'APIConnectionError')}
+    return types.SimpleNamespace(Anthropic=lambda: types.SimpleNamespace(messages=messages), **errors)
+
+
+class Running(unittest.TestCase):
+    ENV = {'GITHUB_TOKEN': 't', 'GITHUB_REPOSITORY': REPO, 'ANTHROPIC_API_KEY': 'k'}
+
+    def run_once(self, hub, package=None, env=None, argv=()):
+        with mock.patch.object(cr, 'call', hub), mock.patch.dict(os.environ, env or self.ENV, clear=False), \
+                mock.patch.dict(sys.modules, {'anthropic': package or claude()}), mock.patch('builtins.print'):
+            return cr.main(list(argv))
+
+    def test_it_comments_once_skips_the_same_commit_and_rewrites_on_a_new_one(self):
+        asked = []
+        hub = Hub(dict(PR, draft=False))
+        self.assertEqual(self.run_once(hub, claude(asked=asked)), 0)
+        self.assertEqual(hub.writes, [('POST', '/issues/7/comments')])
+        self.assertEqual(cr.MARK.search(hub.comments[7][0]['body']).groups(), (SHA, '1'))
+        self.assertIn('Wrong letter', hub.comments[7][0]['body'])
+        self.assertEqual((asked[0]['model'], asked[0]['system']), (cr.MODEL, cr.SYSTEM))
+        self.assertIn('<changed_file path="a.py"', asked[0]['messages'][0]['content'])
+
+        self.run_once(hub, claude(asked=asked))                          # same commit: nothing asked, nothing written
+        self.assertEqual((len(asked), len(hub.writes)), (1, 1))
+
+        hub.prs[7] = dict(hub.prs[7], head={'sha': 'c' * 40})
+        self.run_once(hub, claude(asked=asked))
+        self.assertEqual(hub.writes[-1], ('PATCH', '/issues/comments/107'))
+        self.assertEqual((len(hub.comments[7]), cr.MARK.search(hub.comments[7][0]['body']).groups()), (1, ('c' * 40, '2')))
+
+    def test_drafts_and_much_reviewed_pull_requests_are_skipped(self):
+        asked = []
+        often = dict(PR, number=8, draft=False)
+        hub = Hub(dict(PR, draft=True), often)
+        hub.comments[8] = [{'id': 1, 'user': {'login': cr.BOT}, 'body': f'<!-- claude-review sha={"d" * 40} n={cr.MAX_REVIEWS} -->'}]
+        self.run_once(hub, claude(asked=asked))
+        self.assertEqual((asked, hub.writes), ([], []))
+
+    def test_a_declined_or_cut_off_answer_posts_nothing(self):
+        for reason in ('refusal', 'max_tokens'):
+            with self.subTest(reason=reason):
+                hub = Hub(dict(PR, draft=False))
+                self.assertEqual(self.run_once(hub, claude(stop_reason=reason)), 0)
+                self.assertEqual(hub.writes, [])
+
+    def test_without_the_key_nothing_is_read_or_asked(self):
+        hub = Hub(dict(PR, draft=False))
+        env = {k: v for k, v in self.ENV.items() if k != 'ANTHROPIC_API_KEY'}
+        with mock.patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}):
+            self.assertEqual(self.run_once(hub, env=env), 0)
+        self.assertEqual(hub.writes, [])
+
+    def test_a_dry_run_of_one_pull_request_posts_nothing(self):
+        hub = Hub(dict(PR, draft=True))
+        self.assertEqual(self.run_once(hub, argv=('--pr', '7', '--dry-run')), 0)
+        self.assertEqual(hub.writes, [])
+
+
 class RepositoryFiles(unittest.TestCase):
     def workflow(self):
         return (ROOT / '.github/workflows/claude-review.yml').read_text(encoding='utf-8')
@@ -127,7 +244,7 @@ class RepositoryFiles(unittest.TestCase):
         self.assertEqual(re.findall(r'^  (\w+):', triggers, flags=re.M), ['workflow_dispatch', 'schedule'])
         self.assertNotIn('pull_request', re.sub(r'^\s*#.*$', '', text, flags=re.M).replace('pull-requests: write', ''))
         self.assertNotIn('github.event', text)
-        self.assertIn("if: github.repository == 'graysonclay/OpticalShift-OpenSource'", text)
+        self.assertIn("if: github.repository == 'graysonclay/OpticalShift-OpenSource' && github.ref == 'refs/heads/main'", text)
 
     def test_the_workflow_names_one_secret_and_checks_out_main_only(self):
         text = self.workflow()

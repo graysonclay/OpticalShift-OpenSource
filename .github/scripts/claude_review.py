@@ -50,7 +50,7 @@ MAX_REVIEWS = 5                             # reviews of one pull request, one f
 MAX_RUN = 5                                 # reviews in one scheduled run
 BOT = 'github-actions[bot]'                 # who the scheduled job comments as
 MARK = re.compile(r'<!-- claude-review sha=([0-9a-f]{7,40}) n=(\d+) -->')
-# Generated, vendored and binary files: the same list CodeRabbit skips (.coderabbit.yaml).
+# Generated, vendored and binary files, which a reviewer learns nothing from.
 SKIP = ('*.3mf', '*.png', '*.jpg', '*.jpeg', 'app/pnpm-lock.yaml', 'app/src/tests/golden/*', 'app/src/opticalshift/shell/*',
         'research/colorshift/source-settings*/*', 'research/colorshift/*-print/*', 'research/colorshift/fixtures/*',
         'research/colorshift/mixed-fixtures/*')
