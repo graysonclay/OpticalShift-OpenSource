@@ -2,6 +2,11 @@
 
 <!-- What changed, and why. -->
 
+## AI models used
+
+<!-- Name every AI model that wrote or edited code in this pull request, or write "none".
+     Some models are not accepted here: see "AI-written code" in CONTRIBUTING.md. -->
+
 ## Testing
 
 - [ ] I ran `python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v` locally and it passed

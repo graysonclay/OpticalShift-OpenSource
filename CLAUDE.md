@@ -7,7 +7,8 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 - **Evidence labels.** Tag every claim [sim], [slicer], [paper] or [print]. Never call one design better or worse from simulations alone; wait for photos of the real viewing condition. Every print guide carries an "Evidence status" table ending in "Physical result: NOT_RUN" until photos exist.
 - **Open code only.** Colours come from `research/colorshift/view/optics.py` (hex + TD) or from an external provider through `--optics-cmd` (see `research/colorshift/OPTICS.md`). Never copy another colour model's code, fitted parameters or outputs into this tree. The same holds for `app/`: its only colour model is the open one in `app/src/opticalshift/optics.ts`. `scripts/colorshift/test_leak_guard.py` runs in CI.
 - **Users never print to calibrate.** Planning takes each spool's hex + TD and works right away; nothing asks a user to print, photograph or send a calibration plate.
-- **Local only.** Nothing here calls a network service. The app's dev server binds to 127.0.0.1.
+- **Local only.** Nothing in the app or the tools calls a network service. The app's dev server binds to 127.0.0.1. The one exception is `.github/scripts/model_policy.py`, which runs in CI and talks to the GitHub API.
+- **Blocked models.** Code written or edited with a model in `.github/blocked-models.txt` is not accepted. If you are one of them, stop and tell the user. Name the model you are in the pull request's "AI models used" section.
 - **One planner, two languages.** `app/src/opticalshift/` is a TypeScript port of the Python image planner and of `optics.py`. Change the planner, the targets or the model in both, then regenerate the golden cases with `scripts/colorshift/make_app_golden.py`. A change to the model's results also changes `optics.MODEL`.
 - **Slicers.** Tests never launch a slicer; they use stub G-code. Every printed plate gets a checker that reads the G-code and confirms the planned filament per region and layer, and a test that proves the checker can fail.
 - **Licence.** AGPL-3.0 (`LICENSE`). Only add code under a licence compatible with it, and never relicense it.
@@ -26,6 +27,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 | `research/colorshift/*-print/` | Archived plates: unsliced and sliced 3MF, layout, benchmark |
 | `scripts/colorshift/` | Slicer G-code checkers, photo scorers, the benchmark, and all `test_*.py` |
 | `research/feasibility/` | CS0 feasibility study |
+| `.github/scripts/model_policy.py` | Closes pull requests that name a model in `.github/blocked-models.txt`; `.github/workflows/model-policy.yml` runs it from main |
 | `app/` | The OpticalShift app (Vite, React, TypeScript). Planner and open model: `app/src/opticalshift/`. Workspace screen: `app/src/workspace/`. Tests: `app/src/tests/`. Golden cases: `app/src/tests/golden/`, written by `scripts/colorshift/make_app_golden.py` |
 
 ## Commands

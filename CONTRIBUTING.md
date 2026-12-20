@@ -97,12 +97,21 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
 4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose checks all pass.
 
+## AI-written code
+
+- **Say which models.** Under "AI models used" in the pull request template, name every AI model that wrote or edited code in the pull request, or write "none".
+- **Some models are not accepted.** The list is [.github/blocked-models.txt](.github/blocked-models.txt). Do not send code written or edited with a model on it.
+- **A pull request that names a blocked model is closed automatically**, usually within half an hour. The check reads the title, the branch name, the "AI models used" answer, and every commit's message and author.
+- **Do not hide it.** A pull request found to use a blocked model without saying so is closed, and a merged one may be reverted.
+- **Closed by mistake?** Reply on the closed pull request and @graysonclay will take a look.
+
 ## Pull requests
 
 - Target `main`.
 - Describe what changed and why.
 - Confirm the test suites you ran passed locally.
 - Post the CLA sign-off comment required by [CLA.md](CLA.md).
+- Name the AI models used, and use none from the blocked list (see above).
 - Keep the AGPL-3.0 [LICENSE](LICENSE) unchanged.
 
 Security reports do not belong in public issues or pull requests. See [SECURITY.md](SECURITY.md).
