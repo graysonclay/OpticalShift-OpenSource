@@ -1,15 +1,14 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# CodeRabbit reviews pull requests in this repository. It only comments: it does not approve, commit, merge,
-# or write into a pull request's description. The maintainer reviews and merges (CONTRIBUTING.md).
+# CodeRabbit reviews pull requests in this repository. It only comments: it does not approve, commit or merge.
+# The maintainer reviews and merges (CONTRIBUTING.md).
 language: en-US
 tone_instructions: "Plain and direct. Short sentences. No praise, no jokes, no emoji. Say what is wrong and how to fix it."
 reviews:
   profile: chill
-  # The description belongs to the author (CONTRIBUTING.md, "Title and description"), and
-  # .github/scripts/pr_format.py checks it. Keep CodeRabbit's summary in its own comment.
+  # The description belongs to the author, so CodeRabbit writes no summary. It still writes one into a
+  # description that contains the text "@coderabbitai summary": leave that text out of descriptions.
   high_level_summary: false
-  high_level_summary_in_walkthrough: true
   collapse_walkthrough: true
   sequence_diagrams: false
   poem: false
@@ -20,8 +19,7 @@ reviews:
   auto_approvals:
     enabled: false
     allow_author_approval: false
-  # CodeRabbit writes no code here. Code from an AI model has to be named by the pull request's author
-  # (CONTRIBUTING.md, "AI-written code"), so nothing commits to a pull request on its own.
+  # CodeRabbit writes no code here: nothing commits to a pull request except its author.
   finishing_touches:
     unit_tests:
       enabled: false
@@ -33,7 +31,7 @@ reviews:
       enabled: false
     resolve_merge_conflict:
       enabled: false
-  # The repository's own check covers the title and description.
+  # The title and the description are the maintainer's to judge.
   pre_merge_checks:
     title:
       mode: "off"
