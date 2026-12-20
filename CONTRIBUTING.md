@@ -45,7 +45,7 @@ If your pull request includes commits from more than one author, every author mu
 4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD), from its TypeScript twin `app/src/opticalshift/optics.ts`, or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
 5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs both on every pull request: the Python suite on Linux and Windows, and the app's type-check, tests and build on Node 22 and 24.
 6. **Push** the branch to your fork and **open a pull request** against `graysonclay/OpticalShift-OpenSource` `main`.
-7. Fill in the pull request template, then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
+7. Write the title and description in [the project's format](#title-and-description), then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
 
 ## Run the tests locally
 
@@ -99,12 +99,65 @@ An automated reviewer, CodeRabbit, may also comment on the pull request. It does
 3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
 4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose checks all pass.
 
+## Title and description
+
+A reviewer should know what a pull request does from its first two sentences.
+
+**Title.** A conventional commit in plain language that says what is different now: `type(scope): summary`.
+
+- **Type:** `feat`, `fix`, `perf`, `docs`, `test`, `chore` or `revert`.
+- **Scope (optional):** `app`, `planner`, `optics`, `plates`, `checkers`, `ci`, `docs` or `repo`, and no other. Join two with a comma.
+- **Summary:** what a user or contributor will notice, not what you edited. "the tilt preview no longer flickers", not "update preview.ts". At most 100 characters in all, and no full stop.
+
+**Description.** Four parts, in this order:
+
+1. **The gist.** Two sentences above the first heading: what was wrong or missing, and what this pull request does about it. Plain words, no heading.
+2. **`## Change`.** What you changed, in as much depth as a reviewer needs.
+3. **`## Verification`.** What you ran or printed and what you saw. Label claims [sim], [slicer], [paper] or [print], and say what you could not check. "Tests pass" alone is not enough.
+4. **The model line**, last. Exactly `Written with MODEL in TOOL.` or `No AI model was used.`
+
+More sections are fine between the gist and the model line, such as a before-and-after table. Keep to one problem per pull request.
+
+<!-- example: start -->
+An example:
+
+**Title:** `fix(app): the tilt preview no longer flickers while a plan is running`
+
+```markdown
+The tilt preview flickered whenever a plan was still running. It now keeps the last finished picture until the next one is ready.
+
+## Change
+
+- The preview holds the last frame while the worker plans, and swaps it when the new plan arrives.
+- The slider stays usable during a plan.
+
+## Verification
+
+- `corepack pnpm test`: 54 passed, with one new test for the held frame.
+- Dragged the tilt slider during a plan in Edge and Firefox: no flicker. [sim]
+- Not checked: Safari.
+
+Written with Claude Fable 5.2 in Claude Code.
+```
+<!-- example: end -->
+
+The "Pull request format" check runs on every pull request and says what to fix. It runs again when you edit the title or the description.
+
+## AI-written code
+
+- **Say which model.** End the description with the model line (see [Title and description](#title-and-description)).
+- **Some models are not accepted.** The list is [.github/blocked-models.txt](.github/blocked-models.txt). Do not send code written or edited with a model on it.
+- **A pull request that names a blocked model is closed automatically**, usually within half an hour. The check reads the title, the branch name, the description, and the message and author of each commit (the first 250). It cannot tell why a model is named, so do not name a blocked model in a pull request that did not use one. To suggest a model for the list, open an issue, not a pull request.
+- **Do not hide it.** A pull request found to use a blocked model without saying so is closed, and a merged one may be reverted.
+- **Closed by mistake?** Reply on the closed pull request and @graysonclay will take a look.
+
 ## Pull requests
 
 - Target `main`.
-- Describe what changed and why.
+- Write the title and the description in the format above.
 - Confirm the test suites you ran passed locally.
 - Post the CLA sign-off comment required by [CLA.md](CLA.md).
+- End with the model line, and use no model from the blocked list (see above).
 - Keep the AGPL-3.0 [LICENSE](LICENSE) unchanged.
 
 Security reports do not belong in public issues or pull requests. See [SECURITY.md](SECURITY.md).
