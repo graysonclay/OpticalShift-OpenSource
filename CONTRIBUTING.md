@@ -4,7 +4,17 @@ Thanks for helping improve OpticalShift. This repository is the public AGPL-3.0 
 
 Only [@graysonclay](https://github.com/graysonclay) has merge access to `main`. Every outside change comes in through a pull request. @graysonclay reviews and merges.
 
-Please read [CLA.md](CLA.md) before you open a pull request. Because this repository is AGPL-3.0, contributors grant Grayson Carpenter / CMYKForge a perpetual, non-exclusive licence to also include their contributions in CMYKForge, including commercial and closed-source editions, so `main` can always be brought into CMYKForge cleanly. The public tree stays AGPL-3.0.
+Please read [CLA.md](CLA.md) before you open a pull request. The public tree stays AGPL-3.0.
+
+## Contributor License Agreement (CLA)
+
+Before your pull request can be merged, you must agree to the [Contributor License Agreement](CLA.md).
+
+To sign, post a comment on your pull request with this exact line:
+
+> `I agree to the CLA in CLA.md.`
+
+If your pull request includes commits from more than one author, every author must post that comment on the PR. Please do not paste code patches in Issues for inclusion—submit them as a pull request so CLA sign-off is recorded.
 
 ## How to contribute
 
@@ -27,7 +37,7 @@ Please read [CLA.md](CLA.md) before you open a pull request. Because this reposi
 4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD) or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
 5. **Run the Python test suite locally** (see below). GitHub Actions runs the same tests on pull requests.
 6. **Push** the branch to your fork and **open a pull request** against `graysonclay/OpticalShift-OpenSource` `main`.
-7. Fill in the pull request template, including the CLA checkbox. @graysonclay will review. Only @graysonclay can merge to `main`.
+7. Fill in the pull request template, then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
 
 ## Run the tests locally
 
@@ -57,7 +67,7 @@ Replace the example filament file with your own spools’ hex and TD. Users neve
 - Target `main`.
 - Describe what changed and why.
 - Confirm the test suite passed locally.
-- Check the CLA box that references [CLA.md](CLA.md).
+- Post the CLA sign-off comment required by [CLA.md](CLA.md).
 - Keep the AGPL-3.0 [LICENSE](LICENSE) unchanged.
 
 Security reports do not belong in public issues or pull requests. See [SECURITY.md](SECURITY.md).

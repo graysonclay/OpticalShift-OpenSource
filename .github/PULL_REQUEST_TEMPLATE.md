@@ -10,4 +10,10 @@
 
 ## Contributor License Agreement
 
-- [ ] I have read [CLA.md](CLA.md) and I agree to its terms. I grant Grayson Carpenter / CMYKForge a perpetual, non-exclusive licence to include this contribution in CMYKForge, including commercial and closed-source editions, while this repository remains AGPL-3.0.
+All contributors must agree to [CLA.md](CLA.md) before this PR can be merged.
+
+After opening this PR, please post a separate comment on the PR with this exact line:
+
+> `I agree to the CLA in CLA.md.`
+
+*(If this PR contains commits from multiple authors, each author must post this comment.)*
