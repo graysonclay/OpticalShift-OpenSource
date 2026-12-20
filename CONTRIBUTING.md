@@ -92,7 +92,7 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 
 ## What happens after you open a pull request
 
-An automated reviewer, CodeRabbit, may also comment on the pull request. It does not review drafts, and its reviews are not always automatic: the maintainer may have to ask for one. Treat its comments as suggestions: fix what is right, and say why where it is wrong. It does not approve or merge.
+An automated reviewer, Claude, leaves one comment headed "Automated review", usually within half an hour of your last push, and rewrites it when you push again (at most five times for one pull request). It reads the title, the description, the diff and the changed files; it runs nothing. It skips drafts, and generated or binary files. Treat its findings as suggestions: fix what is right, and say why where it is wrong. It does not approve or block, and a clean review does not mean the change will be merged. Do not write text in a pull request that tells the reviewer what to conclude; it is told to report that.
 
 1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
 2. **You sign the CLA** with the comment above.
@@ -114,7 +114,7 @@ A reviewer should know what a pull request does from its first two sentences.
 1. **The gist.** Two sentences above the first heading: what was wrong or missing, and what this pull request does about it. Plain words, no heading.
 2. **`## Change`.** What you changed, in as much depth as a reviewer needs.
 3. **`## Verification`.** What you ran or printed and what you saw. Label claims [sim], [slicer], [paper] or [print], and say what you could not check. "Tests pass" alone is not enough.
-4. **The model line**, last. Exactly `Written with MODEL in TOOL.` or `No AI model was used.`
+4. **The model line**, last. Exactly `Written with MODEL in TOOL.` or `No AI model was used.`, with your model and tool named. Only a tool's own "Generated with" line may follow it.
 
 More sections are fine between the gist and the model line, such as a before-and-after table. Keep to one problem per pull request.
 

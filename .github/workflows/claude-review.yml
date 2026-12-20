@@ -1,0 +1,43 @@
+name: Claude review
+# Leaves one advisory review comment, written by Claude, on each open pull request (.github/scripts/claude_review.py).
+#
+# It runs on a schedule from main, never on a pull request event: the script and its prompt are the ones on main,
+# it reads each pull request's text through the GitHub API, and it never checks out or runs a pull request's code.
+# That is why this job may hold the Claude API key and a token that can comment. The comment is advice: it does
+# not approve, block, label, close or merge.
+#
+# Without the ANTHROPIC_API_KEY secret the job runs and reviews nothing. GitHub switches a schedule off after 60
+# days without activity in the repository, and says so by email. Turn it back on in the Actions tab.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: claude-review
+  cancel-in-progress: false
+jobs:
+  review:
+    # Not in forks, and only from main: a manual run started on another branch would run that branch's script
+    # with this job's key and token. GitHub-hosted runner only.
+    if: github.repository == 'graysonclay/OpticalShift-OpenSource' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install anthropic==2.23.0
+      - name: Review open pull requests
+        run: python3 .github/scripts/claude_review.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
