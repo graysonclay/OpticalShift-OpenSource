@@ -139,6 +139,7 @@ class Hub:
         self.comments = {n: [] for n in self.prs}
         self.writes = []
         self.files = [{'filename': 'a.py', 'status': 'modified', 'patch': '@@ -1 +1 @@\n-a\n+b'}]
+        self.broken = None
 
     def __call__(self, method, url, token, data=None, accept='application/vnd.github+json'):
         path = url.split('/repos/' + REPO, 1)[1]
@@ -146,6 +147,8 @@ class Hub:
         n = int(number.group(1)) if number else None
         page = int(re.search(r'[?&]page=(\d+)', path).group(1)) if re.search(r'[?&]page=', path) else 1
         first = page == 1
+        if self.broken and path.split('?')[0] == self.broken:
+            self.missing(url)
         if method == 'GET':
             if '/contents/' in path:
                 return b'Open code only.\n' if 'CLAUDE.md' in path or 'a.py' in path else self.missing(url)
@@ -260,6 +263,24 @@ class Running(unittest.TestCase):
         with mock.patch.dict(os.environ, {'ANTHROPIC_API_KEY': ''}):
             self.assertEqual(self.run_once(hub, env=env), 0)
         self.assertEqual(hub.writes, [])
+
+    def test_a_locked_pull_request_is_skipped(self):
+        asked = []
+        hub = Hub(dict(PR, draft=False, locked=True))
+        self.run_once(hub, claude(asked=asked))
+        self.assertEqual((asked, hub.writes), ([], []))
+
+    def test_one_failing_pull_request_does_not_stop_the_run(self):
+        hub = Hub(dict(PR, draft=False), dict(PR, number=8, draft=False))
+        hub.broken = '/issues/7/comments'
+        self.assertEqual(self.run_once(hub), 1)
+        self.assertEqual(hub.writes, [('POST', '/issues/8/comments')])
+
+    def test_a_file_too_large_to_send_whole_is_named(self):
+        hub = Hub(dict(PR, draft=False))
+        with mock.patch.object(cr, 'call', hub), mock.patch.object(cr, 'MAX_FILE_BYTES', 4):
+            _, files, not_read = cr.gather(REPO, PR, 't')
+        self.assertEqual(([f['after'] for f in files], not_read), ([None], ['a.py beyond its diff']))
 
     def test_a_dry_run_of_one_pull_request_posts_nothing(self):
         hub = Hub(dict(PR, draft=True))

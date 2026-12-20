@@ -26,6 +26,7 @@ usage: claude_review.py [--pr N] [--model ID] [--effort LEVEL] [--dry-run] [--ou
 """
 import argparse
 import fnmatch
+import http.client
 import json
 import os
 import re
@@ -251,6 +252,8 @@ def gather(repo, pr, token):
         if not f.get('patch') and after is None:
             not_read.append(path)
             continue
+        if after is None and f.get('status') != 'removed':
+            not_read.append(f'{path} beyond its diff')
         files.append({'path': path, 'status': f.get('status') or 'modified', 'patch': f.get('patch') or '', 'after': after})
     if len(listed) >= MAX_FILES:
         not_read.append(f'any file past the first {MAX_FILES}')
@@ -309,52 +312,58 @@ def main(argv=None):
     client = anthropic.Anthropic()
 
     todo = [call('GET', f'{API}/repos/{repo}/pulls/{a.pr}', token)] if a.pr else pages(f'{API}/repos/{repo}/pulls?state=open', token, 3)
-    done = 0
+    done = failed = 0
     for pr in todo:
         n, sha = pr['number'], pr['head']['sha']
-        seen = marker(pages(f'{API}/repos/{repo}/issues/{n}/comments', token, 5))
-        count = seen[2] if seen else 0
-        if not a.pr:
-            why = ('a draft' if pr.get('draft') else 'reviewed at this commit' if seen and sha.startswith(seen[1]) else
-                   f'reviewed {count} times already' if count >= MAX_REVIEWS else None)
-            if why:
-                print(f'#{n}: skipped, {why}')
+        try:                                            # one pull request failing must not stop the others
+            seen = marker(pages(f'{API}/repos/{repo}/issues/{n}/comments', token, 5))
+            count = seen[2] if seen else 0
+            if not a.pr:
+                # a locked pull request takes no comment, so a review of it could never be marked as done
+                why = ('a draft' if pr.get('draft') else 'locked' if pr.get('locked') else
+                       'reviewed at this commit' if seen and sha.startswith(seen[1]) else
+                       f'reviewed {count} times already' if count >= MAX_REVIEWS else None)
+                if why:
+                    print(f'#{n}: skipped, {why}')
+                    continue
+                if done >= MAX_RUN:
+                    print(f'#{n}: left for the next run')
+                    continue
+            try:
+                got = review(client, repo, pr, token, a.model, a.effort)
+            except anthropic.RateLimitError as e:
+                print(f'#{n}: rate limited, stopping this run: {e.message}')
+                break
+            except anthropic.APIStatusError as e:
+                print(f'#{n}: the Claude API answered {e.status_code}: {e.message}')
                 continue
-            if done >= MAX_RUN:
-                print(f'#{n}: left for the next run')
+            except anthropic.APIConnectionError as e:
+                print(f'#{n}: could not reach the Claude API: {e}')
                 continue
-        try:
-            got = review(client, repo, pr, token, a.model, a.effort)
-        except anthropic.RateLimitError as e:
-            print(f'#{n}: rate limited, stopping this run: {e.message}')
-            break
-        except anthropic.APIStatusError as e:
-            print(f'#{n}: the Claude API answered {e.status_code}: {e.message}')
-            continue
-        except anthropic.APIConnectionError as e:
-            print(f'#{n}: could not reach the Claude API: {e}')
-            continue
-        done += 1
-        if 'skipped' in got:
-            print(f"#{n}: no review, {got['skipped']}")
-            body = unreviewed(pr, count + 1, got['skipped'])
-        else:
-            body = render(got['result'], pr, repo, got['model'], count + 1, got['sent'], got['not_read'], got['whole'], got['usage'])
-            u = got['usage']
-            print(f"#{n}: {len(got['result']['findings'])} finding(s) from {got['model']}, {u['input_tokens']} tokens in, {u['output_tokens']} out")
-        if a.out and 'result' in got:
-            with open(a.out, 'w', encoding='utf-8', newline='\n') as fh:
-                json.dump({'pr': n, 'sha': sha, 'model': got['model'], 'effort': a.effort, 'usage': u, 'whole_files': got['whole'],
-                           'files_sent': [f['path'] for f in got['sent']], 'not_read': got['not_read'], 'result': got['result'],
-                           'comment': body}, fh, indent=2)
-        if a.dry_run:
-            print(body)
-        elif seen:
-            call('PATCH', f'{API}/repos/{repo}/issues/comments/{seen[0]}', token, {'body': body})
-        else:
-            call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': body})
-    print(f'{done} pull request(s) reviewed with {a.model}')
-    return 0
+            done += 1
+            if 'skipped' in got:
+                print(f"#{n}: no review, {got['skipped']}")
+                body = unreviewed(pr, count + 1, got['skipped'])
+            else:
+                body = render(got['result'], pr, repo, got['model'], count + 1, got['sent'], got['not_read'], got['whole'], got['usage'])
+                u = got['usage']
+                print(f"#{n}: {len(got['result']['findings'])} finding(s) from {got['model']}, {u['input_tokens']} tokens in, {u['output_tokens']} out")
+            if a.out and 'result' in got:
+                with open(a.out, 'w', encoding='utf-8', newline='\n') as fh:
+                    json.dump({'pr': n, 'sha': sha, 'model': got['model'], 'effort': a.effort, 'usage': u, 'whole_files': got['whole'],
+                               'files_sent': [f['path'] for f in got['sent']], 'not_read': got['not_read'], 'result': got['result'],
+                               'comment': body}, fh, indent=2)
+            if a.dry_run:
+                print(body)
+            elif seen:
+                call('PATCH', f'{API}/repos/{repo}/issues/comments/{seen[0]}', token, {'body': body})
+            else:
+                call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': body})
+        except (OSError, http.client.HTTPException, ValueError) as e:      # GitHub: HTTP errors, timeouts, bad replies
+            failed += 1
+            print(f'#{n}: failed, left for the next run: {e}')
+    print(f'{done} pull request(s) reviewed with {a.model}, {failed} failed')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

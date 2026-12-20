@@ -114,7 +114,7 @@ A reviewer should know what a pull request does from its first two sentences.
 1. **The gist.** Two sentences above the first heading: what was wrong or missing, and what this pull request does about it. Plain words, no heading.
 2. **`## Change`.** What you changed, in as much depth as a reviewer needs.
 3. **`## Verification`.** What you ran or printed and what you saw. Label claims [sim], [slicer], [paper] or [print], and say what you could not check. "Tests pass" alone is not enough.
-4. **The model line**, last. Exactly `Written with MODEL in TOOL.` or `No AI model was used.`
+4. **The model line**, last. Exactly `Written with MODEL in TOOL.` or `No AI model was used.`, with your model and tool named. Only a tool's own "Generated with" line may follow it.
 
 More sections are fine between the gist and the model line, such as a before-and-after table. Keep to one problem per pull request.
 
