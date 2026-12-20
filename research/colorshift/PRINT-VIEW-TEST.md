@@ -5,7 +5,7 @@ This plate tests two ideas from Perroni-Scharf & Rusinkiewicz, "Constructing Pri
 1. **Predicting every angle.** Their occlusion model traces which parts of a ridged surface you see from any direction. `view/ribsim.py` applies it to our ribs, so the plate comes with predictions from 30° to 60° each way, not only at 45°.
 2. **Clear filament mixes the two tilt images.** They saw colours bleed between views because light passes through thin bars. Our split ribs give each tilt image one 0.42 mm bead, and many filaments are quite clear. So from the left you partly see through the left bead into the right one. Three panels test a core bead between the two faces.
 
-It is planned for a 5-slot set: 1 Blue, 2 Pink, 3 Yellow, 4 Black, 5 White. Give your own spools' hex and TD in a filament file (see `filaments/example-5slot.json`); the colours are predicted by the open optics model (`view/optics.py`, see [OPTICS.md](OPTICS.md)).
+It is planned for a 5-slot set: 1 Blue, 2 Pink, 3 Yellow, 4 Black, 5 White. Give your own spools' hex and TD in a spool set (see `spools/example-5slot.json`); the colours are predicted by the open optics model (`view/optics.py`, see [OPTICS.md](OPTICS.md)).
 
 ## The three panels
 
@@ -76,7 +76,7 @@ For each shot, note roughly what you see: the letter, a ghost of the other lette
 
 From the repository root:
 
-    .venv-colorshift/bin/python research/colorshift/view/make_view_test.py OUT [--filaments FILE] [--optics-cmd CMD] [--behind 0.2]
+    .venv-colorshift/bin/python research/colorshift/view/make_view_test.py OUT [--spools SET.json] [--optics-cmd CMD] [--behind 0.2]
 
 This plans the stacks and walls with the optics provider (the open model by default), simulates every angle into `ViewTest-preview.png` and `ViewTest.plan.json` (`sim`), and builds `ViewTest.3mf` with `view/view_plate.py` from the 5-slot shell in `source-settings-5slot/`. Then slice it in Anycubic Slicer Next (arrange and orient off) and check the slice:
 

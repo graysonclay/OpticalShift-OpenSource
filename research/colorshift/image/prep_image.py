@@ -94,8 +94,9 @@ def columns(g):
     return out
 
 
-def prepare(top, tilt, tilt_right=None, width_mm=100., height_mm=None, row_mm=1., floor_cells=3):
-    g = dict(GEOMETRY, row_mm=row_mm, floor_cells=floor_cells)
+def prepare(top, tilt, tilt_right=None, width_mm=100., height_mm=None, row_mm=1., floor_cells=3, **geometry):
+    """`geometry` overrides GEOMETRY (pitch, rib, rib_layers ...), e.g. for a spacing sweep."""
+    g = dict(GEOMETRY, **geometry, row_mm=row_mm, floor_cells=floor_cells)
     g['n_ribs'] = int(width_mm // g['pitch'])
     width = g['n_ribs'] * g['pitch']
     aspect_src = top.size[0] / top.size[1]

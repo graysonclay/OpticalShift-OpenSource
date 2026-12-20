@@ -1,0 +1,11 @@
+{
+ "files_sha256": {
+  "[Content_Types].xml": "4acce1f577c7f0af6d9d5923faac96a76aeb1c06f0eef1762b2c8905cc0c846b",
+  "_rels/.rels": "6f828f1ee419a8874771dd20ba98ddf02c574c009e034e6b18ccdf2f4237d466",
+  "3D/3dmodel.model": "3199da65a337531d58c85f6b8570957ba6f47a1d3a04bce37f99aa0279f46f97",
+  "3D/_rels/3dmodel.model.rels": "e6b86ddcb4c82225aaceb57b1f2c350755248ea2cc46be5805437f9e932dc756",
+  "3D/Objects/opticalshift.model": "d8a40c8bd54616608e78188e952eb85f9ed5249802aff33a90c11b15b859b278",
+  "Metadata/model_settings.config": "7de81e013f8f4b442345b3dfaf26e7bff5bb038781794e0e7d7159ef8c72a02d",
+  "Metadata/project_settings.config": "47b0b0725cc7bcb12720822ce81da3edfec7ed335572072501d382ef2dfa744c"
+ }
+}

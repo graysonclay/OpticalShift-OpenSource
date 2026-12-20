@@ -1,6 +1,6 @@
 # OpticalShift
 
-OpticalShift makes FDM prints that show one colour or image straight on and another when you tilt them across raised ribs. This repository holds the plate generators, an any-angle rib model, an open colour model for filament layers, slicer and photo checkers, and the plates printed so far.
+OpticalShift makes FDM prints that show one colour or image straight on and another when you tilt them across raised ribs. This repository holds the app, the plate generators, an any-angle rib model, an open colour model for filament layers, slicer and photo checkers, and the plates printed so far.
 
 ## How it works
 
@@ -11,13 +11,17 @@ OpticalShift makes FDM prints that show one colour or image straight on and anot
 
 ## What's here
 
+- **App:** [`app/`](app/) is the OpticalShift app (Vite, React and TypeScript). You give it pictures, five spools (a hex and a TD each) and a width. It shows a simulated tilt preview (Front, Left, Right, 0 to 60°) and exports a Kobra X 5-slot 3MF. The planner is `app/src/opticalshift/`, a TypeScript port of `research/colorshift/view/make_image_plate.py`. Colours come from the open hex + TD model (`app/src/opticalshift/optics.ts`, the same model as `view/optics.py`). It runs in your browser on your own computer, binds to 127.0.0.1 and calls no network service. There is no packaged desktop installer in this repository. Every preview is [sim].
 - **View test (5-slot):** [print guide](research/colorshift/PRINT-VIEW-TEST.md). Predicts every tilt angle with an occlusion model after Perroni-Scharf & Rusinkiewicz (SIGGRAPH 2023), tests whether a white or black core bead stops the two tilt images mixing through clear filament, and measures each filament's side-on wall colour on five single-filament tiles ([generator and model](research/colorshift/view/), [checker](scripts/colorshift/view_plate_check.py)).
-- **Image plates (5-slot):** `research/colorshift/view/make_image_plate.py` turns one image for straight down and one (or two) for the tilt into a Kobra X plate.
-- **Open optics:** [OPTICS.md](research/colorshift/OPTICS.md). The planners take each filament's hex colour and TD and predict layer colours with a simple Kubelka-Munk model (`view/optics.py`). Any other colour model can plug in as a local command.
+- **Image plates (5-slot):** `research/colorshift/view/make_image_plate.py` turns one image for straight down and one (or two) for the tilt into a Kobra X plate. It takes a spool set (`--spools`), a cap mode (`--caps front|tilt|top`, front is the default) and the lightness range for the tilt image (`--tilt-range-from common|ends`).
+- **Reference cases:** `scripts/colorshift/make_app_golden.py` writes the cases in `app/src/tests/golden/`. They hold the Python planner and the app's planner to the same results.
+- **Open optics:** [OPTICS.md](research/colorshift/OPTICS.md). The planners take each spool's hex colour and TD and predict layer colours with a simple Kubelka-Munk model (`view/optics.py`). Any other colour model can plug in as a local command.
 - **Printed and earlier plates:** [CS3 observations and photos](research/colorshift/cs3-observations/) (CS3 showed a visible shift), [CS4](research/colorshift/PRINT-CS4.md), [CS5](research/colorshift/PRINT-CS5.md), [sheet walls](research/colorshift/PRINT-SHEET-WALLS.md) (printed; judged worse than layer bands), [posts](research/colorshift/PRINT-POSTS.md), [recipe controls](research/colorshift/PRINT-RECIPE-CONTROLS.md), and the [CS0 feasibility study](research/feasibility/PLAN.md).
 - **Benchmark:** [guide](research/colorshift/README.md).
 
 ## Run it
+
+### Python tools
 
 From the repository root, with Python 3.9 or later:
 
@@ -26,16 +30,36 @@ python3 -m venv .venv-colorshift
 . .venv-colorshift/bin/activate
 python -m pip install -r research/colorshift/requirements.txt
 python -m unittest discover -s scripts/colorshift -p 'test_*.py'
-python research/colorshift/view/make_view_test.py OUT --filaments research/colorshift/filaments/example-5slot.json
+python research/colorshift/view/make_view_test.py OUT --spools research/colorshift/spools/example-5slot.json
 ```
 
-Replace the example filament file with your own spools' hex and TD. Slice the 3MF in Anycubic Slicer Next with arrange and orient off, then check the slice with `scripts/colorshift/view_plate_check.py`. Everything runs locally.
+Replace the example spool set with your own: a name, hex and TD for each channel (cyan, magenta, yellow, black, white). Slice the 3MF in Anycubic Slicer Next with arrange and orient off, then check the slice with `scripts/colorshift/view_plate_check.py`. Everything runs locally.
 
-GitHub Actions runs the tests and the plate benchmarks on pushes and pull requests to main.
+### App
+
+With Node 22 or later:
+
+```sh
+cd app
+corepack pnpm install
+corepack pnpm dev
+```
+
+Then open the address it prints (http://127.0.0.1:5173). Other commands, also from `app/`:
+
+- **Tests:** `corepack pnpm test`
+- **Type-check:** `corepack pnpm typecheck`
+- **Build:** `corepack pnpm build`
+
+See [app/README.md](app/README.md) for more.
+
+### CI
+
+GitHub Actions runs the Python tests and the plate benchmarks on pushes and pull requests to main. The app's tests run locally for now (`corepack pnpm test`).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the Python test suite, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the tests, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
 
 ## Support
 

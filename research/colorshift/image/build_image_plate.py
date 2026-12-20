@@ -18,6 +18,7 @@ usage: build_image_plate.py <unpacked Kobra X shell dir> <plan.json> <out.3mf> [
 import argparse
 import json
 import zipfile
+from xml.sax.saxutils import escape
 from collections import defaultdict
 from pathlib import Path
 
@@ -30,7 +31,7 @@ NAMES = {C: 'Cyan', M: 'Magenta', Y: 'Yellow', K: 'Black'}
 FONT = {'U': ['101', '101', '101', '101', '111'], 'P': ['111', '101', '111', '100', '100'],
         'L': ['100', '100', '100', '100', '111'], 'R': ['110', '101', '110', '101', '101'],
         '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'],
-        '3': ['111', '001', '011', '001', '111']}
+        '3': ['111', '001', '011', '001', '111'], '4': ['101', '101', '111', '001', '001']}
 
 
 def column_edges(g):
@@ -190,10 +191,13 @@ def mesh(boxes):
     return v, t
 
 
-def write_3mf(plate, size, shell, out, title, names=NAMES):
+def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
     """One object per used tool in plate.parts (tool t prints from slot t + 1). A tool with no geometry gets no
-    object; its slot stays in the project settings, unused."""
+    object; its slot stays in the project settings, unused. colours: slot hex colours for the slicer (default: the
+    shell's)."""
     pw, ph = size
+    title = escape(title, {'"': '&quot;'})
+    names = {t: escape(n, {'"': '&quot;'}) for t, n in names.items()}
     ns = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
           'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
           'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"')
@@ -230,6 +234,13 @@ def write_3mf(plate, size, shell, out, title, names=NAMES):
                'top_shell_layers': '4', 'bottom_shell_layers': '4', 'initial_layer_line_width': '0.42', 'seam_position': 'back',
                'enable_support': '0', 'outer_wall_speed': '35', 'inner_wall_speed': '60', 'gap_infill_speed': '30',
                'wipe_tower_x': ['15'], 'wipe_tower_y': ['220']})
+    if colours:
+        n = len(ps.get('filament_colour', colours))
+        if len(colours) != n:
+            raise ValueError(f'{len(colours)} slot colours for a {n}-slot shell')
+        ps['filament_colour'] = list(colours)
+        if 'default_filament_colour' in ps:
+            ps['default_filament_colour'] = list(colours)
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Target="/3D/Objects/opticalshift.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
     root = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'

@@ -1,0 +1,304 @@
+// Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
+// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v2"), function for function.
+//
+// Every colour this predicts is [sim]. It is a simple textbook model, not a calibrated one; photos of real prints
+// are the only evidence that counts.
+//
+// A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory):
+//   - its hex colour is the colour of a thick, opaque piece. In linear sRGB that is R_inf per channel, which
+//     fixes the absorption/scattering ratio K/S = (1 - R_inf)^2 / (2 R_inf);
+//   - its TD ("transmission distance", mm) sets how fast light dies out: S is chosen so a layer TD mm thick lets
+//     through TD_TRANSMITTANCE of the light (luminance-weighted).
+// A layer d mm thick then has the closed-form reflectance r and transmittance t:
+//     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
+//     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
+// Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
+// Stacks are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
+// Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
+import { de2000, lab, toLin, type Vec3 } from "./color";
+import type { OracleRequest, OracleResponse, OracleStack, OracleWalls } from "./oracle";
+import { pyRepr, pyRound } from "./pyfloat";
+import { formatG } from "./spools";
+
+export const MODEL = "open-km-td-v2";
+export const LAYER = 0.08; // mm per printed layer
+export const TD_TRANSMITTANCE = 0.05; // a layer TD mm thick lets this much light through (a model convention)
+export const LUMA: Vec3 = [0.2126, 0.7152, 0.0722];
+const R_MIN = 1e-3; // keeps K/S finite for pure black and pure white
+const R_MAX = 0.995;
+/** Tool index of the black filament in a 5-slot set (slot 4). */
+export const BLACK = 3;
+const SHORTLIST = 24;
+
+export type Filament = { name?: string; hex: string; td: number };
+
+/** Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick. */
+export function kmLayer(rInf: ArrayLike<number>, s: number, d: number): { r: Vec3; t: Vec3 } {
+  const r: Vec3 = [0, 0, 0];
+  const t: Vec3 = [0, 0, 0];
+  for (let c = 0; c < 3; c += 1) {
+    const ri = Math.min(Math.max(rInf[c], R_MIN), R_MAX);
+    const a = 1 + (1 - ri) ** 2 / (2 * ri);
+    const b = Math.sqrt(a * a - 1);
+    const x = b * s * d;
+    // the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
+    const u = Math.tanh(x);
+    const sech = (2 * Math.exp(-x)) / (1 + Math.exp(-2 * x));
+    const den = a * u + b;
+    r[c] = u / den;
+    t[c] = (b * sech) / den;
+  }
+  return { r, t };
+}
+
+/** S (per mm) such that a layer `td` mm thick transmits TD_TRANSMITTANCE of the light (luminance). */
+export function scatteringForTd(rInf: ArrayLike<number>, td: number): number {
+  if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
+  let lo = Math.log(1e-6);
+  let hi = Math.log(1e6);
+  for (let i = 0; i < 200; i += 1) {
+    const mid = (lo + hi) / 2;
+    const { t } = kmLayer(rInf, Math.exp(mid), td);
+    if (LUMA[0] * t[0] + LUMA[1] * t[1] + LUMA[2] * t[2] > TD_TRANSMITTANCE) lo = mid;
+    else hi = mid;
+  }
+  return Math.exp((lo + hi) / 2);
+}
+
+/** Per-layer r and t of each filament. */
+export class Model {
+  readonly r: Vec3[] = [];
+  readonly t: Vec3[] = [];
+
+  constructor(
+    readonly filaments: readonly Filament[],
+    readonly layer = LAYER
+  ) {
+    for (const f of filaments) {
+      const rInf = toLin(f.hex);
+      const { r, t } = kmLayer(rInf, scatteringForTd(rInf, Number(f.td)), layer);
+      this.r.push(r);
+      this.t.push(t);
+    }
+  }
+
+  /** Linear colour of a bottom-to-top stack of tool indices on a backing reflectance. */
+  predict(stack: ArrayLike<number>, backing: ArrayLike<number>): Vec3 {
+    const R: Vec3 = [backing[0], backing[1], backing[2]];
+    for (let i = 0; i < stack.length; i += 1) {
+      const r = this.r[stack[i]];
+      const t = this.t[stack[i]];
+      for (let c = 0; c < 3; c += 1) R[c] = r[c] + (t[c] * t[c] * R[c]) / (1 - r[c] * R[c]);
+    }
+    return R;
+  }
+}
+
+// ---- stack search ----
+/** Every sequence of 1..maxLayers tools, shortest first (used for caps: 5 tools x 4 layers is 780 stacks). */
+export function allStacks(nTools: number, maxLayers: number): number[][] {
+  const out: number[][] = [];
+  for (let n = 1; n <= maxLayers; n += 1) {
+    const s = new Array<number>(n).fill(0);
+    for (;;) {
+      out.push([...s]);
+      let i = n - 1;
+      while (i >= 0 && s[i] === nTools - 1) {
+        s[i] = 0;
+        i -= 1;
+      }
+      if (i < 0) break;
+      s[i] += 1;
+    }
+  }
+  return out;
+}
+
+function product(n: number, repeat: number): number[][] {
+  let out: number[][] = [[]];
+  for (let i = 0; i < repeat; i += 1) out = out.flatMap((p) => Array.from({ length: n }, (_, t) => [...p, t]));
+  return out;
+}
+
+function combinations(n: number, k: number): number[][] {
+  // k-subsets of 1..n in lexicographic order (itertools.combinations(range(1, n + 1), k))
+  const out: number[][] = [];
+  const pick = (start: number, cur: number[]) => {
+    if (cur.length === k) {
+      out.push([...cur]);
+      return;
+    }
+    for (let v = start; v <= n; v += 1) {
+      cur.push(v);
+      pick(v + 1, cur);
+      cur.pop();
+    }
+  };
+  pick(1, []);
+  return out;
+}
+
+/** Stacks of up to maxRuns runs of one tool each, 1..maxLayers layers in all (used for floors). */
+export function runStacks(nTools: number, maxLayers: number, maxRuns = 3): number[][] {
+  const out: number[][] = [];
+  for (let k = 1; k <= maxRuns; k += 1) {
+    const cuts = combinations(maxLayers, k);
+    for (const tools of product(nTools, k)) {
+      if (tools.some((t, i) => i > 0 && t === tools[i - 1])) continue;
+      for (const cut of cuts) {
+        const stack: number[] = [];
+        for (let i = 0; i < k; i += 1) {
+          const n = i === 0 ? cut[0] : cut[i] - cut[i - 1];
+          for (let j = 0; j < n; j += 1) stack.push(tools[i]);
+        }
+        out.push(stack);
+      }
+    }
+  }
+  return out;
+}
+
+/** Candidates for a stack that lies on opaque black: black layers at its bottom change nothing, so every stack
+ *  that starts with black goes, except black alone. One stack per colour keeps the choice the same everywhere. */
+export function onBlack(stacks: readonly number[][], black: number): number[][] {
+  return stacks.filter((s) => s[0] !== black || s.length === 1);
+}
+
+/** For each target hex: the stack whose prediction is nearest in dE00. Candidates are shortlisted by Euclidean
+ *  Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the earlier stack). */
+export function nearest(model: Model, stacks: readonly number[][], backing: ArrayLike<number>, targets: readonly string[], shortlist = SHORTLIST): Map<string, { stack: number[]; lin: Vec3 }> {
+  const n = stacks.length;
+  const lins: Vec3[] = stacks.map((s) => model.predict(s, backing));
+  const labs = new Float64Array(3 * n);
+  lins.forEach((v, i) => labs.set(lab(v[0], v[1], v[2]), 3 * i));
+  const k = Math.min(shortlist, n);
+  const idx = new Int32Array(k);
+  const dist = new Float64Array(k);
+  const out = new Map<string, { stack: number[]; lin: Vec3 }>();
+  for (const h of targets) {
+    const tl = toLin(h);
+    const t = lab(tl[0], tl[1], tl[2]);
+    let m = 0;
+    for (let i = 0; i < n; i += 1) {
+      const dl = t[0] - labs[3 * i];
+      const da = t[1] - labs[3 * i + 1];
+      const db = t[2] - labs[3 * i + 2];
+      const d = dl * dl + da * da + db * db;
+      if (m === k && !(d < dist[k - 1])) continue; // an equal distance keeps the earlier stack
+      let j = m < k ? m : k - 1;
+      while (j > 0 && dist[j - 1] > d) {
+        dist[j] = dist[j - 1];
+        idx[j] = idx[j - 1];
+        j -= 1;
+      }
+      dist[j] = d;
+      idx[j] = i;
+      if (m < k) m += 1;
+    }
+    const short = Array.from(idx.subarray(0, m)).sort((a, b) => a - b);
+    let best = short[0];
+    let bestDe = Infinity;
+    for (const i of short) {
+      const de = de2000([labs[3 * i], labs[3 * i + 1], labs[3 * i + 2]], t);
+      if (de < bestDe) {
+        bestDe = de;
+        best = i;
+      }
+    }
+    out.set(h, { stack: [...stacks[best]], lin: lins[best] });
+  }
+  return out;
+}
+
+// ---- the oracle ----
+const lin6 = (v: ArrayLike<number>): number[] => [pyRound(v[0], 6), pyRound(v[1], 6), pyRound(v[2], 6)];
+const repeat = (tool: number, n: number): number[] => new Array<number>(n).fill(tool);
+
+/** Candidate stacks depend only on the tool count and the layer budget, so they are built once. */
+const stackCache = new Map<string, number[][]>();
+function candidates(kind: "floor" | "cap", nTools: number, layers: number, black: number): number[][] {
+  const key = `${kind}|${nTools}|${layers}|${black}`;
+  let s = stackCache.get(key);
+  if (!s) {
+    s = onBlack(kind === "floor" ? runStacks(nTools, layers) : allStacks(nTools, layers), black);
+    stackCache.set(key, s);
+  }
+  return s;
+}
+
+/** Answer a planner's oracle request with the open model (optics.oracle in the Python). */
+export function oracle(request: OracleRequest, filaments: readonly Filament[], model: Model = new Model(filaments)): OracleResponse {
+  const nTools = filaments.length;
+  const black = request.black_tool ?? BLACK;
+  const blackInf = model.predict(repeat(black, 40), [0, 0, 0]);
+  const seenOnBlack = (s: readonly number[]) => model.predict(s, blackInf);
+  const pick = (stacks: number[][], targets: readonly string[] | undefined) => {
+    const res: Record<string, OracleStack> = {};
+    for (const [h, v] of nearest(model, stacks, blackInf, targets ?? [])) res[h] = { stack: v.stack, lin: lin6(v.lin) };
+    return res;
+  };
+  const floor = pick(candidates("floor", nTools, request.floor_layers || 12, black), request.floor_targets);
+  const cap = pick(candidates("cap", nTools, request.cap_layers, black), request.cap_targets);
+
+  // How much of the wall shows through k black layers under a cap: the worst dE00 of a cap on k black layers
+  // over a 30-layer wall of each filament, against the same cap on opaque black, over the planned caps.
+  const through: Record<string, number> = {};
+  const capStacks = [...new Set(Object.values(cap).map((c) => c.stack.join(",")))].map((s) => s.split(",").map(Number));
+  const labOf = (v: Vec3) => lab(v[0], v[1], v[2]);
+  const refs = capStacks.map((s) => labOf(seenOnBlack(s)));
+  for (let k = 1; k <= 5; k += 1) {
+    let worst = 0;
+    capStacks.forEach((s, i) => {
+      for (let t = 0; t < nTools; t += 1) {
+        const v = labOf(seenOnBlack([...repeat(t, 30), ...repeat(black, k), ...s]));
+        worst = Math.max(worst, de2000(v, refs[i]));
+      }
+    });
+    through[String(k)] = pyRound(worst, 3);
+  }
+
+  // Wall layers seen side-on: a rib layer is a row of beads, far bead at the backing end and the near bead at
+  // the eye: [far x n, core x n, near x n] on a grey `behind`. Cores: none (-1), black, and the last tool
+  // (white in a 5-slot set).
+  const n = request.bead_layers;
+  const walls: Record<string, OracleWalls> = {};
+  for (const behind of request.behind) {
+    const p = (tools: readonly number[]) => lin6(model.predict(tools, [behind, behind, behind]));
+    const pair: Record<string, number[]> = {};
+    for (const core of [-1, black, nTools - 1]) {
+      for (let far = 0; far < nTools; far += 1) {
+        for (let near = 0; near < nTools; near += 1) {
+          pair[`${near}|${core}|${far}`] = p([...repeat(far, n), ...(core >= 0 ? repeat(core, n) : []), ...repeat(near, n)]);
+        }
+      }
+    }
+    const solid: Record<string, number[]> = {};
+    for (const beads of [1, 2, 3]) for (let t = 0; t < nTools; t += 1) solid[`${t}x${beads}`] = p(repeat(t, n * beads));
+    walls[pyRepr(behind)] = { pair, solid };
+  }
+
+  const pureTop: Record<string, number[]> = {};
+  if (request.rib_layers) for (let t = 0; t < nTools; t += 1) pureTop[String(t)] = lin6(seenOnBlack(repeat(t, request.rib_layers)));
+  // Any tool sequences (bottom first), seen from the top on black: e.g. a rib's whole column.
+  const sequencesLin = (request.sequences ?? []).map((s) => lin6(seenOnBlack(s)));
+
+  return {
+    evidence: "[sim]",
+    pure_top: pureTop,
+    sequences_lin: sequencesLin,
+    optics: {
+      model: MODEL,
+      layer_mm: LAYER,
+      td_transmittance: TD_TRANSMITTANCE,
+      viewing: "top",
+      tools: filaments.map((f, i) => `${f.name ?? i} ${f.hex} TD ${formatG(Number(f.td))}`)
+    },
+    black_inf: lin6(blackInf),
+    bead_layers: n,
+    cap_layers: request.cap_layers,
+    cap_through_black_dE00: through,
+    floor,
+    cap,
+    walls
+  };
+}

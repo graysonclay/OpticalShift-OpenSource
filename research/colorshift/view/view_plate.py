@@ -24,6 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'image'))
 import build_image_plate as bp  # noqa: E402
+sys.path.insert(0, str(HERE))
+import spools as sp  # noqa: E402
 
 BLUE, PINK, YELLOW, BLACK, WHITE = range(5)
 TOOLS = (BLUE, PINK, YELLOW, BLACK, WHITE)
@@ -171,12 +173,14 @@ def write(plan_path, out, shell=SHELL):
     bad = bp.overlaps(plate)
     if bad:
         raise SystemExit(f'{len(bad)} overlapping solid pairs, e.g. {bad[:3]}')
-    ox, oy = bp.write_3mf(plate, size, shell, out, plan.get('title', 'OpticalShift view test'), names=NAMES)
+    names, colours = (sp.names(plan['spools']), sp.colours(plan['spools'])) if 'spools' in plan else (NAMES, None)
+    ox, oy = bp.write_3mf(plate, size, shell, out, plan.get('title', 'OpticalShift view test'), names=names,
+                          colours=colours)
     pw, ph, origins, tiles = layout(plan)
     Path(out).with_suffix('.layout.json').write_text(json.dumps({
         'PW': pw, 'PH': ph, 'ox': ox, 'oy': oy, 'base_mm': bp.BASE, 'panel_origins': origins, 'tile_origins': tiles,
         'plan_sha256': hashlib.sha256(Path(plan_path).read_bytes()).hexdigest()}))
-    counts = {NAMES[t]: len(v) for t, v in plate.parts.items()}
+    counts = {names[t]: len(v) for t, v in plate.parts.items()}
     print(f'plate {pw:.1f} x {ph:.1f} mm, {len(origins)} panels, {len(tiles)} wall tiles, {nboxes} relief boxes, '
           f'parts {counts}')
     return plate

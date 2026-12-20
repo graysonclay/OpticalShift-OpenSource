@@ -1,0 +1,9 @@
+{
+ "note": "Example 5-slot set for the open optics model. These are round placeholder values, not measurements: replace each hex and TD with your own spool's (the maker's TD, or one from a filament TD list).",
+ "name": "Example 5-slot",
+ "cyan": {"name": "Blue", "hex": "#3A9AD9", "td": 8.0},
+ "magenta": {"name": "Pink", "hex": "#E8708A", "td": 8.0},
+ "yellow": {"name": "Yellow", "hex": "#F5D400", "td": 8.0},
+ "black": {"name": "Black", "hex": "#202020", "td": 0.4},
+ "white": {"name": "White", "hex": "#F4F4F4", "td": 3.0}
+}

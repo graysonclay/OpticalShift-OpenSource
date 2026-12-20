@@ -178,6 +178,126 @@ class ImagePlateTests(unittest.TestCase):
         self.assertAlmostEqual(out[..., 0].max(), 69., places=6)
         self.assertTrue(np.allclose(mi.fit_tilt(grid, 40., 70., 'none')[..., 0], [[0, 27.09, 53.59, 100]] * 3, atol=.05))
 
+    def test_tilt_range_from_ends_aims_a_black_capped_wall_darker(self):
+        # one row: black logo ground, two greys, white. Cap 0 is pure black (reaches L* 33), cap 1 the most common
+        # cap (reaches L* 41); the ground sits under the black cap. Today (common) its wall is aimed at L* 42.
+        grid = [['#000000', '#404040', '#808080', '#ffffff']]
+        reaches = {0: (33., 70.), 1: (41., 70.)}
+        picked = [[0, 1, 1, 1]]
+        t = mi.tilt_position(grid)[1]
+        self.assertEqual(mi.ends_range([t, t], picked, reaches.get), (33., 70.))
+        common = mi.fit_tilt(grid, *reaches[1], 'lightness')
+        ends = mi.fit_tilt(grid, *mi.ends_range([t, t], picked, reaches.get), 'lightness')
+        self.assertAlmostEqual(common[0, 0, 0], 42., places=9)
+        self.assertAlmostEqual(ends[0, 0, 0], 34., places=9)            # the black-capped cell, 8 L* darker
+        self.assertAlmostEqual(ends[0, 3, 0], common[0, 3, 0], places=9)
+        self.assertTrue(np.all(np.diff(ends[0, :, 0]) > 0))               # one mapping: lightness order kept
+        # no dark end (a flat image), or a range too narrow: the most common chosen cap's reach
+        self.assertEqual(mi.ends_range([np.full((1, 4), .5)], picked, reaches.get), (41., 70.))
+        self.assertEqual(mi.ends_range([t], picked, lambda ci: (60., 61.) if ci == 0 else (59., 60.)), (59., 60.))
+
+    def test_tilt_range_from_ends_is_refused_without_the_reach_fit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for extra in (['--tilt-fit', 'none'], ['--tilt-range', '30', '70']):
+                with self.assertRaises(SystemExit):
+                    mi.main([tmp, 'x', '--top', 'a.png', '--tilt', 'b.png', '--tilt-range-from', 'ends', *extra])
+
+    def test_tilt_aware_cap_drops_a_white_highlight_over_a_black_ground(self):
+        white, black, grey = np.ones(3), np.zeros(3), np.full(3, .2)
+        caps = [white, (white + black) / 2, black]               # top colour, half way, tilt colour
+        floor = .72 * white                                      # the floor cells' part of the period, by area
+        args = (floor, .28 * white + floor, [black, black], .28, (.3, .7))
+        self.assertEqual(mi.best_cap(caps, *args, 1.), 2)        # the highlight cap would streak the black logo ground
+        self.assertEqual(mi.best_cap(caps, *args, 0.), 0)        # weight 0 is the old top-only cap
+        # a cap that already matches the tilt image stays the top colour
+        self.assertEqual(mi.best_cap([grey, black], .72 * grey, grey, [grey, grey], .28, (.3, .7), 1.), 0)
+
+    def test_front_cap_keeps_the_top_colour_and_only_darkens_streaks(self):
+        white, black, red = np.ones(3), np.zeros(3), np.array([.4, .03, .03])
+        # a white highlight over the black logo ground: the least blend darker than L* 60
+        caps = [white, .75 * white, .5 * white, .25 * white, black]
+        self.assertEqual(mi.front_cap(caps, white, [black, black], 60., 0.), 3)
+        # a red flower cap over the black ground is not a streak, so it stays red
+        self.assertEqual(mi.front_cap([red, red / 2, black], red, [black, black], 60., 3.), 0)
+        # ... unless the step toward the logo costs the cap itself almost nothing
+        near = red * .97
+        self.assertEqual(mi.front_cap([red, near, black], red, [black, black], 60., 3.), 1)
+
+
+class SpoolTests(unittest.TestCase):
+    """Any spool set: a hex and TD per channel."""
+    OTHER = {'name': 'Other set', 'cyan': {'name': 'Cyan', 'hex': '#1090d0', 'td': 4.5},
+             'magenta': {'name': 'Magenta', 'hex': '#b02060', 'td': 5}, 'yellow': {'name': 'Yellow', 'hex': '#f8d820', 'td': 6},
+             'black': {'name': 'Black', 'hex': '#282828', 'td': 1.2}, 'white': {'name': 'White', 'hex': '#e4e0dc', 'td': 6}}
+
+    def setUp(self):
+        import spools as sp
+        self.sp = sp
+
+    def test_the_default_set_is_the_example_file(self):
+        s = self.sp.load()
+        self.assertEqual(s, self.sp.load(ROOT / 'research/colorshift/spools/example-5slot.json'))
+        self.assertEqual(set(s), {'name', *self.sp.CHANNELS})
+        self.assertEqual([f['hex'] for f in self.sp.filaments(s)], self.sp.colours(s))
+        self.assertEqual(optics.load_filaments(), self.sp.filaments(s))
+
+    def test_bad_sets_are_refused_with_the_reason(self):
+        good = copy.deepcopy(self.sp.load())
+        self.assertEqual(self.sp.check(dict(good, cyan={'hex': '1090d0', 'td': '4.5'}))['cyan'],
+                         {'name': 'Cyan', 'hex': '#1090D0', 'td': 4.5})
+        for bad, words in ((dict(good, white=None), 'white'), (dict(good, cyan={'hex': '#1090D', 'td': 1}), 'hex'),
+                           (dict(good, black={'hex': '#000000', 'td': 0}), 'outside'),
+                           (dict(good, magenta={'hex': '#B02060', 'td': 'x'}), 'number'),
+                           (dict(good, yellow=None), 'object')):
+            if bad.get('white', 1) is None:
+                del bad['white']
+            with self.assertRaises(SystemExit) as e:
+                self.sp.check(bad)
+            self.assertIn(words, str(e.exception))
+
+    def test_the_oracle_request_carries_the_spools_as_filaments(self):
+        n = self.sp.check(self.OTHER)
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            req, out = t / 'req.json', t / 'out.json'
+            req.write_text(json.dumps({'cap_targets': ['#808080'], 'cap_layers': 4, 'bead_layers': 5, 'behind': [0.2]}))
+            reply = mv.run_oracle(req, out, None, n)
+            sent = json.loads(req.read_text())
+        self.assertEqual(sent['filaments'][3], {'name': 'Black', 'hex': '#282828', 'td': 1.2})
+        self.assertEqual(sent['cap_layers'], 4)
+        self.assertEqual(reply['optics']['tools'][3], 'Black #282828 TD 1.2')
+
+    def plan_with(self, spools):
+        plan = json.loads((OUT / 'ViewTest.plan.json').read_text())
+        plan['spools'] = spools
+        return plan
+
+    def test_the_3mf_names_and_colours_its_slots_from_the_spools(self):
+        n = self.sp.check(self.OTHER)
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'p.plan.json'
+            p.write_text(json.dumps(self.plan_with(n)))
+            vp.write(p, Path(t) / 'p.3mf')
+            with zipfile.ZipFile(Path(t) / 'p.3mf') as z:
+                ps = json.loads(z.read('Metadata/project_settings.config'))
+                ms = z.read('Metadata/model_settings.config').decode()
+        self.assertEqual(ps['filament_colour'], self.sp.colours(n))
+        self.assertEqual(ps['default_filament_colour'], self.sp.colours(n))
+        for name in ('Cyan', 'Magenta', 'Yellow', 'Black', 'White'):
+            self.assertIn(f'OpticalShift {name}"', ms)
+
+    def test_spool_names_are_escaped_in_the_3mf(self):
+        import xml.dom.minidom as md
+        n = self.sp.check(dict(self.OTHER, black={'name': 'Black & "Dark" <K>', 'hex': '#111111', 'td': 1}))
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'p.plan.json'
+            p.write_text(json.dumps(self.plan_with(n)))
+            vp.write(p, Path(t) / 'p.3mf')
+            with zipfile.ZipFile(Path(t) / 'p.3mf') as z:
+                doc = md.parseString(z.read('Metadata/model_settings.config'))      # raises if malformed
+        names = [m.getAttribute('value') for m in doc.getElementsByTagName('metadata') if m.getAttribute('key') == 'name']
+        self.assertIn('OpticalShift Black & "Dark" <K>', names)
+
 
 class StubSliceTests(unittest.TestCase):
     def test_slice_matches_and_a_swapped_core_is_caught(self):

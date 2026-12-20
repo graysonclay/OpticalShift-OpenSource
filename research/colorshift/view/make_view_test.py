@@ -15,12 +15,12 @@ Each panel shows a pink ring straight down, a dark L on yellow from the left, an
 right. A faint R in the left view (or L in the right view) is the mixing this plate measures.
 
 Stack colours come from an optics provider: the open hex + TD model in optics.py by default, or any program
-that answers the same oracle request (--optics-cmd, see OPTICS.md). Filaments are a hex + TD list
-(--filaments, default filaments/example-5slot.json).
+that answers the same oracle request (--optics-cmd, see OPTICS.md). Spools are a hex + TD per slot
+(--spools, default spools/example-5slot.json; see spools.py).
 
 Everything this writes is [sim] until the print is photographed.
 
-usage: make_view_test.py OUT_DIR [--filaments FILE] [--optics-cmd CMD] [--behind 0.2]
+usage: make_view_test.py OUT_DIR [--spools SET.json] [--optics-cmd CMD] [--behind 0.2]
 """
 import argparse
 import json
@@ -36,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import optics  # noqa: E402
 import ribsim as rs  # noqa: E402
+import spools as sp  # noqa: E402
 import view_plate as vp  # noqa: E402
 
 GEOMETRY = {'pitch': 3.0, 'bead': 0.42, 'layer': 0.08, 'floor_layers': 12, 'rib_layers': 36, 'cap_layers': 4,
@@ -107,9 +108,15 @@ def tilt_targets(g):
 
 
 # ---- optics ----
-def run_oracle(request, out, optics_cmd=None):
+def run_oracle(request, out, optics_cmd=None, spools=None):
     """Answer an oracle request (a JSON file) and write the reply to `out`. With `optics_cmd`, run that program as
-    `CMD REQUEST OUT` instead of the open model (see OPTICS.md for the format)."""
+    `CMD REQUEST OUT` instead of the open model (see OPTICS.md for the format).
+    spools: a spools.check()ed set, written into the request as its `filaments` (None: the request's own, or the
+    example set)."""
+    if spools is not None:
+        r = json.loads(Path(request).read_text())
+        r['filaments'] = sp.filaments(spools)
+        Path(request).write_text(json.dumps(r))
     if optics_cmd:
         subprocess.run(shlex.split(optics_cmd) + [str(Path(request).resolve()), str(Path(out).resolve())], check=True)
     else:
@@ -245,7 +252,7 @@ def panel_views(g, rib_w, plan, panel, opt, oracle, angle, side):
         row = []
         for p in range(g['n_ribs']):
             cap_i = panel['cap'][r][p]
-            cap_lin = lin(cap_i)
+            cap_lin = np.array(panel['cap_top_lin'][r][p]) if 'cap_top_lin' in panel else lin(cap_i)
             cells = [lin(panel['floor'][r][p * g['floor_cells'] + c]) for c in range(g['floor_cells'])]
             if angle == 0:
                 v = (rib_w * cap_lin + fw * sum(cells)) / g['pitch']
@@ -372,8 +379,8 @@ def sheet(g, columns, title):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out', type=Path)
-    ap.add_argument('--filaments', type=Path, default=optics.DEFAULT_FILAMENTS,
-                    help='hex + TD per slot (JSON); slot 4 is black and slot 5 white')
+    ap.add_argument('--spools', type=Path, help='spool set JSON (spools.py): a hex and TD per channel; default '
+                    'spools/example-5slot.json')
     ap.add_argument('--optics-cmd', help='external optics provider, run as CMD REQUEST OUT (see OPTICS.md)')
     ap.add_argument('--behind', type=float, default=0.2,
                     help='reflectance seen through a rib behind its far face (0 = black)')
@@ -393,9 +400,9 @@ def main(argv=None):
     behinds = sorted({0.0, a.behind, 0.4})
     req = a.out / 'oracle-request.json'
     req.write_text(json.dumps({'floor_targets': floor_t, 'cap_targets': cap_t, 'cap_layers': g['cap_layers'],
-                               'bead_layers': g['bead_layers'], 'behind': behinds, 'rib_layers': g['rib_layers'],
-                               'filaments': optics.load_filaments(a.filaments)}))
-    oracle = run_oracle(req, a.out / 'oracle.json', a.optics_cmd)
+                               'bead_layers': g['bead_layers'], 'behind': behinds, 'rib_layers': g['rib_layers']}))
+    spools = sp.load(a.spools)
+    oracle = run_oracle(req, a.out / 'oracle.json', a.optics_cmd, spools)
     req.unlink()
     if oracle['cap_through_black_dE00'][str(g['k_under'])] > 4:
         raise SystemExit(f"walls show through {g['k_under']} black layers under the caps: {oracle['cap_through_black_dE00']}")
@@ -411,7 +418,7 @@ def main(argv=None):
         return index[key]
 
     plan = {'title': 'OpticalShift view test', 'evidence': '[sim]', 'optics': optics_info(oracle),
-            'geometry': g, 'behind': a.behind, 'cap_through_black_dE00': oracle['cap_through_black_dE00'],
+            'spools': spools, 'geometry': g, 'behind': a.behind, 'cap_through_black_dE00': oracle['cap_through_black_dE00'],
             'colours': COLOURS, 'panels': [], 'stacks': stacks, 'lin': lins}
     cache = {}
     for panel, (caps, floors, cover) in zip(PANELS, tops):
