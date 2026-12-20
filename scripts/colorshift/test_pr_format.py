@@ -55,6 +55,27 @@ class Description(unittest.TestCase):
         self.assertEqual(pf.body_problems(BODY + '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'), [])
         self.assertEqual(pf.body_problems(BODY.replace('## Verification', '## Before and after\n\nA table.\n\n## Verification')), [])
 
+    def test_a_heading_inside_a_code_fence_is_text(self):
+        fenced = '- Shows the template:\n\n```markdown\n## Change\n## Verification\n```\n\n~~~~\n## Change\n~~~\n## Verification\n~~~~\n'
+        body = BODY.replace('- The preview holds the last frame while the worker plans.\n', fenced)
+        self.assertNotEqual(body, BODY)
+        self.assertEqual(pf.body_problems(body), [])
+        self.assertIn('## Verification\n```', dict(pf.split(body))['Change'])
+
+    def test_the_sections_come_in_order(self):
+        a, rest = BODY.split('## Change', 1)
+        change, verification = rest.split('## Verification', 1)
+        model = verification[verification.index('Written with'):]
+        swapped = a + '## Verification' + verification[:verification.index('Written with')] + '## Change' + change + model
+        self.assertEqual(pf.body_problems(swapped), ['description: put "## Change" before "## Verification"'])
+
+    def test_a_block_a_review_bot_added_after_the_model_line_is_ignored(self):
+        bot = ('\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n## Summary by CodeRabbit\n\n'
+               '* Fixed the flicker.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n')
+        self.assertEqual(pf.body_problems(BODY + bot), [])
+        self.assertEqual(pf.body_problems(BODY + '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n' + bot), [])
+        self.assertTrue(pf.body_problems(BODY + '\n## Summary by someone\n\n* Fixed the flicker.\n'))     # only a marked block
+
     def test_each_missing_part_is_named(self):
         cases = (
             (BODY.split('## Change')[0].join(['', '## Change' + BODY.split('## Change')[1]]).replace(BODY.split('\n')[1], '', 1), 'start with the gist'),
@@ -64,6 +85,7 @@ class Description(unittest.TestCase):
              '"## Verification" is empty'),
             (BODY.replace('Written with Claude Fable 5.2 in Claude Code.\n', ''), 'end with the model line'),
             (BODY.replace('Written with Claude Fable 5.2 in Claude Code.', 'Made by a robot'), 'end with the model line'),
+            (BODY.replace('Written with Claude Fable 5.2 in Claude Code.', 'Written with MODEL in TOOL.'), 'end with the model line'),
             (BODY.replace('The tilt preview flickered', 'word ' * 90 + 'The tilt preview flickered'), 'keep it to two sentences'),
         )
         for body, word in cases:
