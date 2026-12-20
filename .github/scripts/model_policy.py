@@ -5,7 +5,8 @@ It can only see what a pull request says about itself. It reads, for each open p
 
 - the title and the branch name;
 - the description, without its HTML comments (its last line names the model: CONTRIBUTING.md);
-- every commit message, with its trailers, and every commit's author and committer name and email.
+- every commit message, with its trailers, and every commit's author and committer name and email (the first
+  300 commits).
 
 It does not read comments or the changed files, and it never checks out or runs a pull request's code. A pull
 request written with a blocked model that does not say so anywhere is not caught: that is for review.
@@ -22,6 +23,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -80,9 +82,23 @@ def exempt(pr):
     """Why this pull request is left alone, or None."""
     if pr.get('author_association') == 'OWNER':
         return 'opened by the repository owner'
-    if any((label.get('name') or '') == REVIEWED for label in pr.get('labels') or []):
+    if labelled(pr, REVIEWED):
         return f'labelled {REVIEWED}'
     return None
+
+
+def labelled(pr, name):
+    return any((label.get('name') or '') == name for label in pr.get('labels') or [])
+
+
+def close(pr, hits, repo, token):
+    """Comment, label, close. A pull request that already carries the label was commented on by an earlier run that
+    then failed to close it, so it is only closed: the comment is never posted twice."""
+    n = pr['number']
+    if not labelled(pr, CLOSED):
+        call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': comment(hits, repo)})
+        call('POST', f'{API}/repos/{repo}/issues/{n}/labels', token, {'labels': [CLOSED]})
+    call('PATCH', f'{API}/repos/{repo}/pulls/{n}', token, {'state': 'closed'})
 
 
 def comment(hits, repo):
@@ -120,25 +136,28 @@ def main(argv=None):
         ap.error('--no-exempt needs --dry-run')
     token, repo = os.environ['GITHUB_TOKEN'], os.environ['GITHUB_REPOSITORY']
     models = load_models()
-    closed = 0
+    closed = failed = 0
     for pr in pages(f'{API}/repos/{repo}/pulls?state=open', token, 10):
         n = pr['number']
         why = exempt(pr)
         if why and not a.no_exempt:
             print(f'#{n}: skipped, {why}')
             continue
-        hits = find(fields(pr, pages(f'{API}/repos/{repo}/pulls/{n}/commits', token, MAX_COMMIT_PAGES)), models)
-        if not hits:
-            print(f'#{n}: names no blocked model')
-            continue
-        print(f"#{n}: {'would close' if a.dry_run else 'closing'}: " + '; '.join(f'{m} in {w}' for w, m in hits))
-        if a.dry_run:
-            continue
-        call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': comment(hits, repo)})
-        call('POST', f'{API}/repos/{repo}/issues/{n}/labels', token, {'labels': [CLOSED]})
-        call('PATCH', f'{API}/repos/{repo}/pulls/{n}', token, {'state': 'closed'})
-        closed += 1
-    print(f'{closed} pull request(s) closed; {len(models)} model(s) on the list')
+        try:                                            # one pull request failing must not stop the others
+            hits = find(fields(pr, pages(f'{API}/repos/{repo}/pulls/{n}/commits', token, MAX_COMMIT_PAGES)), models)
+            if not hits:
+                print(f'#{n}: names no blocked model')
+                continue
+            print(f"#{n}: {'would close' if a.dry_run else 'closing'}: " + '; '.join(f'{m} in {w}' for w, m in hits))
+            if a.dry_run:
+                continue
+            close(pr, hits, repo, token)
+            closed += 1
+        except urllib.error.URLError as e:              # HTTPError too; the next run tries this one again
+            failed += 1
+            print(f'#{n}: failed, left for the next run: {e}')
+    print(f'{closed} pull request(s) closed, {failed} failed; {len(models)} model(s) on the list')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

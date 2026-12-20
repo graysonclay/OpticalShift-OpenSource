@@ -1,8 +1,10 @@
 # AI models whose output this repository does not accept. One name per line.
 #
-# A pull request that names one of these as a model that wrote it is closed automatically
-# (CONTRIBUTING.md, "AI-written code"; .github/scripts/model_policy.py does the check).
-# Case, spaces and punctuation do not matter: "GPT-6 Luna" also matches "gpt6-luna".
-# A name matches that exact model only: "Grok 4.7" does not match "Grok 4" or "Grok 4.75".
+# A pull request that names one of these anywhere in its title, branch name, description or commits is closed
+# automatically, whatever the reason it is named (CONTRIBUTING.md, "AI-written code";
+# .github/scripts/model_policy.py does the check). To suggest a change to this list, open an issue.
+# Case and spacing do not matter, nor do . _ - / : between the parts: "GPT-6 Luna" also matches "gpt6-luna".
+# The version must be the same: "Grok 4.7" does not match "Grok 4" or "Grok 4.75". Words after the name do not
+# change that: "Grok 4.7 Fast" matches.
 GPT-6 Luna
 Grok 4.7

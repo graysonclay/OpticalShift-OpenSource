@@ -4,6 +4,9 @@ name: Model policy
 # It runs on a schedule from main, never on a pull request event: the script and the list are the ones on main,
 # it reads each pull request's text through the GitHub API, and it never checks out or runs a pull request's code.
 # That is why this job may hold a token that can close pull requests.
+#
+# GitHub switches a schedule off after 60 days without activity in the repository, and says so by email. Turn it
+# back on in the Actions tab.
 on:
   workflow_dispatch:
   schedule:

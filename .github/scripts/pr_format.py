@@ -15,6 +15,7 @@ import re
 import sys
 
 TYPES = ('feat', 'fix', 'perf', 'docs', 'test', 'chore', 'revert')
+SCOPES = ('app', 'planner', 'optics', 'plates', 'checkers', 'ci', 'docs', 'repo')
 TITLE = re.compile(r'^(?P<type>[a-z]+)(\((?P<scope>[a-z0-9]+(,[a-z0-9]+)*)\))?: (?P<summary>\S.*)$')
 TITLE_MAX = 100
 GIST_MAX_WORDS = 90                 # two sentences; this only catches a gist that has turned into the whole description
@@ -32,6 +33,9 @@ def title_problems(title):
     out = []
     if m.group('type') not in TYPES:
         out.append(f"title: type {m.group('type')!r} is not one of {', '.join(TYPES)}")
+    for scope in (m.group('scope') or '').split(','):
+        if scope and scope not in SCOPES:
+            out.append(f"title: scope {scope!r} is not one of {', '.join(SCOPES)}")
     if len(title) > TITLE_MAX:
         out.append(f'title: {len(title)} characters; keep it to {TITLE_MAX}')
     if m.group('summary').rstrip().endswith('.'):

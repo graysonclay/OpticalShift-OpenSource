@@ -1,7 +1,8 @@
 name: Pull request format
 # Checks the title and description against CONTRIBUTING.md, "Title and description". It runs again when the
 # title or description is edited. Read-only token; the title and description reach the script as environment
-# variables, never as part of a command.
+# variables, never as part of a command. Like every check on a pull request, it runs the pull request's own copy
+# of the script, so a pull request that edits the check shows that in its diff.
 on:
   pull_request:
     branches: [main]
