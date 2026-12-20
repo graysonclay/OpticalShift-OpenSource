@@ -97,7 +97,7 @@ An automated reviewer, Claude, leaves one comment headed "Automated review", usu
 1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
 2. **You sign the CLA** with the comment above.
 3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
-4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose checks all pass.
+4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose required checks pass: the Python tests on Linux and Windows, and the app on Node 22 and 24. The format check is advice.
 
 ## Title and description
 

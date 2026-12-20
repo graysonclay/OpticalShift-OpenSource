@@ -60,7 +60,7 @@ GitHub Actions runs two workflows on pushes and pull requests to main: the Pytho
 Three more workflows look at pull requests themselves:
 
 - **Pull request format** checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
-- **Claude review** leaves one "Automated review" comment on each open pull request, usually within half an hour. It does not approve or block.
+- **Claude review** leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block.
 - **Model policy** closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt).
 
 ## Contributing
