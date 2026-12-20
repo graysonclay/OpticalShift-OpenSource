@@ -4,7 +4,7 @@
 It can only see what a pull request says about itself. It reads, for each open pull request:
 
 - the title and the branch name;
-- the answer under "## AI models used" in the description (the whole description if that heading is gone);
+- the description, without its HTML comments (its last line names the model: CONTRIBUTING.md);
 - every commit message, with its trailers, and every commit's author and committer name and email.
 
 It does not read comments or the changed files, and it never checks out or runs a pull request's code. A pull
@@ -27,7 +27,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODELS = HERE.parent / 'blocked-models.txt'
-HEADING = '## AI models used'               # the pull request template's heading; test_model_policy.py holds them together
 REVIEWED = 'model-policy-reviewed'          # label: the maintainer has looked, leave this pull request alone
 CLOSED = 'blocked-model'                    # label put on a pull request this closes
 API = 'https://api.github.com'
@@ -50,11 +49,8 @@ def pattern(name):
 
 
 def declared(body):
-    """What the description says under the template's heading, without HTML comments. The whole description if
-    the heading is not there."""
-    body = re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
-    m = re.search(r'^' + re.escape(HEADING) + r'[ \t]*$(.*?)(?=^## |\Z)', body, flags=re.M | re.S | re.I)
-    return m.group(1) if m else body
+    """The description without HTML comments, so the template's own instructions never count."""
+    return re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
 
 
 def find(fields, models):

@@ -1,27 +1,28 @@
-## Summary
+<!--
+TITLE: a conventional commit in plain language that says what is different now, for example
+  fix(app): the tilt preview no longer flickers while a plan is running
+Types: feat, fix, perf, docs, test, chore, revert.
+Scope (optional): app, planner, optics, plates, checkers, ci, docs, repo.
 
-<!-- What changed, and why. -->
+GIST: start the description here, above the first heading, with two sentences: what was wrong or
+missing, and what this pull request does about it. Plain words. No heading.
 
-## AI models used
+One problem per pull request. After you open it, post the CLA comment (see CONTRIBUTING.md).
+-->
 
-<!-- Name every AI model that wrote or edited code in this pull request, or write "none".
-     Some models are not accepted here: see "AI-written code" in CONTRIBUTING.md. -->
+## Change
 
-## Testing
+<!-- What you changed, in as much depth as a reviewer needs. Say why, where it is not obvious. -->
 
-- [ ] I ran `python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v` locally and it passed
-- [ ] If I changed `app/`: I ran `corepack pnpm typecheck` and `corepack pnpm test` in `app/` and they passed
-- [ ] If I changed the planner, the image targets or the colour model: I changed the Python and the TypeScript, and regenerated the golden cases with `python scripts/colorshift/make_app_golden.py`
-- [ ] I labelled every claim [sim], [slicer], [paper] or [print]
-- [ ] I did not add another colour model’s code, fitted parameters, or outputs to this tree
-- [ ] I did not change `LICENSE`
+## Verification
 
-## Contributor License Agreement
+<!-- What you ran or printed, and what you saw: tests, commands, a slice, photos.
+Label claims [sim], [slicer], [paper] or [print]. Say what you could not check.
+"Tests pass" alone is not enough. -->
 
-All contributors must agree to [CLA.md](CLA.md) before this PR can be merged.
-
-After opening this PR, please post a separate comment on the PR with this exact line:
-
-> `I agree to the CLA in CLA.md.`
-
-*(If this PR contains commits from multiple authors, each author must post this comment.)*
+<!--
+LAST LINE: the AI model and the tool that did the work, or that none did. Write exactly one of
+  Written with MODEL in TOOL.
+  No AI model was used.
+Models on .github/blocked-models.txt are not accepted.
+-->

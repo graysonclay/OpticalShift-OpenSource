@@ -1,0 +1,29 @@
+name: Pull request format
+# Checks the title and description against CONTRIBUTING.md, "Title and description". It runs again when the
+# title or description is edited. Read-only token; the title and description reach the script as environment
+# variables, never as part of a command.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: pr-format-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  pr-format:
+    # GitHub-hosted runner only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the title and description
+        run: python3 .github/scripts/pr_format.py
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}

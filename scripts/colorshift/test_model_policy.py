@@ -41,14 +41,13 @@ class Matching(unittest.TestCase):
                 self.assertIsNone(mp.pattern('Grok 4.7').search(text))
         self.assertRaises(ValueError, mp.pattern, '---')
 
-    def test_the_description_counts_only_under_the_template_heading(self):
-        body = ('## Summary\n\nFaster than what Grok 4.7 suggested in the issue.\n\n## AI models used\n\n'
-                '<!-- Name every model, or write "none". -->\nnone\n\n## Testing\n\n- [x] ran the tests\n')
-        self.assertEqual(mp.declared(body).strip(), 'none')
+    def test_the_description_counts_without_its_html_comments(self):
+        body = ('Ribs print cleaner.\n\n## Change\n\n<!-- e.g. Written with Grok 4.7 in X. -->\nWider beads.\n\n'
+                '## Verification\n\nSliced it.\n\nNo AI model was used.\n')
+        self.assertNotIn('Grok', mp.declared(body))
         self.assertEqual(mp.find(mp.fields(pr(body=body), []), MODELS), [])
-        used = body.replace('\nnone\n', '\nGPT-6 Luna for the tests\n')
+        used = body.replace('No AI model was used.', 'Written with GPT-6 Luna in Codex.')
         self.assertEqual(mp.find(mp.fields(pr(body=used), []), MODELS), [('the description', 'GPT-6 Luna')])
-        # without the heading the whole description counts
         self.assertEqual(mp.find(mp.fields(pr(body='Made with grok-4.7'), []), MODELS), [('the description', 'Grok 4.7')])
         self.assertEqual(mp.declared(None), '')
 
@@ -85,12 +84,10 @@ class RepositoryFiles(unittest.TestCase):
         for m in models:
             self.assertTrue(mp.pattern(m).search(m))
 
-    def test_the_template_has_the_heading_and_names_no_blocked_model(self):
+    def test_an_untouched_template_names_no_blocked_model(self):
         template = (ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
-        self.assertIn('\n' + mp.HEADING + '\n', template)
-        # an untouched template must not close the pull request it is in
         self.assertEqual(mp.find(mp.fields(pr(body=template), []), mp.load_models()), [])
-        self.assertEqual(mp.declared(template).strip(), '')
+        self.assertIn('.github/blocked-models.txt', template)
 
     def test_the_guide_and_the_closing_comment_point_at_the_rule(self):
         guide = (ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8')
