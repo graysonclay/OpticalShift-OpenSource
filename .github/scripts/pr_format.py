@@ -21,6 +21,8 @@ TITLE_MAX = 100
 GIST_MAX_WORDS = 90                 # two sentences; this only catches a gist that has turned into the whole description
 SECTIONS = ('Change', 'Verification')
 MODEL_LINE = re.compile(r'^(Written with \S.* in \S.*\.|No AI model was used\.)$')
+# A review bot may add its own block to the description, between a pair of comments like these. It is not the author's.
+BOT_BLOCK = re.compile(r'<!-- This is an auto-generated comment\b.*?<!-- end of auto-generated comment\b.*?-->', re.S)
 FOOTER = re.compile(r'^\W*Generated with \[')        # a tool's own signature may follow the model line
 
 
@@ -44,7 +46,7 @@ def title_problems(title):
 
 
 def body_problems(body):
-    text = re.sub(r'<!--.*?-->', '', body or '', flags=re.S).replace('\r\n', '\n')
+    text = re.sub(r'<!--.*?-->', '', BOT_BLOCK.sub('', body or ''), flags=re.S).replace('\r\n', '\n')
     lines = text.rstrip().split('\n')
     while lines and (not lines[-1].strip() or FOOTER.match(lines[-1].strip())):
         lines.pop()

@@ -109,6 +109,11 @@ class Exemptions(unittest.TestCase):
             self.assertEqual(mp.main([]), 1)
         self.assertIn(('PATCH', 'https://api.github.com/repos/o/r/pulls/8'), calls)
 
+    def test_a_block_a_review_bot_added_does_not_count(self):
+        body = 'Ribs print cleaner.\n\nNo AI model was used.' + '\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n## Summary by CodeRabbit\n\n* Blocks Grok 4.7.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n'
+        self.assertEqual(mp.find(mp.fields(pr(body=body), []), MODELS), [])
+        self.assertEqual(mp.find(mp.fields(pr(body=body + 'Grok 4.7'), []), MODELS), [('the description', 'Grok 4.7')])
+
     def test_only_a_dry_run_may_ignore_exemptions(self):
         with self.assertRaises(SystemExit):
             mp.main(['--no-exempt'])

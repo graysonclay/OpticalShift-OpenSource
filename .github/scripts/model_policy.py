@@ -50,9 +50,14 @@ def pattern(name):
     return re.compile(r'(?<![a-z0-9])' + r'[\s._\-/:]*'.join(parts) + r'(?![a-z0-9])(?!\.\d)', re.I)
 
 
+# A review bot may add its own block to the description, between a pair of comments like these. It is not the author's.
+BOT_BLOCK = re.compile(r'<!-- This is an auto-generated comment\b.*?<!-- end of auto-generated comment\b.*?-->', re.S)
+
+
 def declared(body):
-    """The description without HTML comments, so the template's own instructions never count."""
-    return re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
+    """The description without HTML comments, so the template's own instructions never count, and without a block
+    a review bot added, so a bot's summary that names a model never closes someone's pull request."""
+    return re.sub(r'<!--.*?-->', '', BOT_BLOCK.sub('', body or ''), flags=re.S)
 
 
 def find(fields, models):
