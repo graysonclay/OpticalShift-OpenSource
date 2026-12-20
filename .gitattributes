@@ -1,0 +1,8 @@
+# One set of line ends on every platform: tests hash some of these files.
+* text=auto eol=lf
+
+# Kept byte for byte.
+research/colorshift/cs4-print/search.csv -text
+*.3mf binary
+*.png binary
+*.jpg binary

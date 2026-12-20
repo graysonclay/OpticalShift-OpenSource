@@ -58,6 +58,11 @@ COMPACT = ('{name}.targets.json', 'oracle-request.json', 'oracle-response.json',
            'oracle-caps.json')          # re-written without spaces; the plan stays byte for byte (the layout holds its hash)
 
 
+def write(path, text):
+    """Write text with LF line ends on every platform, so a case is the same bytes wherever it is made."""
+    Path(path).write_bytes(text.encode('utf-8'))
+
+
 def hsv(h, s, v):
     """HSV arrays (0..1) to an RGB array (..., 3), 0..1."""
     i = np.floor(h * 6).astype(int) % 6
@@ -103,7 +108,7 @@ def write_inputs(out):
     d.mkdir(parents=True, exist_ok=True)
     for name, im in pictures().items():
         im.save(d / name, optimize=True)
-    (d / 'other-spools.json').write_text(json.dumps(OTHER_SPOOLS, indent=1) + '\n', encoding='utf-8')
+    write(d / 'other-spools.json', json.dumps(OTHER_SPOOLS, indent=1) + '\n')
     return d
 
 
@@ -122,21 +127,21 @@ def run(out, key, quiet=True):
         mi.main(argv)
     with zipfile.ZipFile(d / f"{c['name']}.3mf") as z:
         threemf = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
-    (d / 'threemf.json').write_text(json.dumps({'files_sha256': threemf}, indent=1) + '\n', encoding='utf-8')
+    write(d / 'threemf.json', json.dumps({'files_sha256': threemf}, indent=1) + '\n')
     for k in COMPACT:
         f = d / k.format(name=c['name'])
-        f.write_text(json.dumps(json.loads(f.read_text(encoding='utf-8')), separators=(',', ':')), encoding='utf-8')
+        write(f, json.dumps(json.loads(f.read_text(encoding='utf-8')), separators=(',', ':')))
     keep = {k.format(name=c['name']) for k in KEEP} | {'threemf.json'}
     for f in d.iterdir():
         if f.name not in keep:
             f.unlink()
     missing = keep - {f.name for f in d.iterdir()}
     assert not missing, (key, missing)
-    (d / 'case.json').write_text(json.dumps({
+    write(d / 'case.json', json.dumps({
         'name': c['name'], 'width_mm': WIDTH_MM, 'top': 'inputs/front.png', 'tilt': 'inputs/tilt.png',
         'tilt_right': c['tilt_right'] and f"inputs/{c['tilt_right']}",
         'spools': c['spools'] and f"inputs/{c['spools']}", 'options': c['options'],
-        'command': 'python scripts/colorshift/make_app_golden.py --only ' + key}, indent=1) + '\n', encoding='utf-8')
+        'command': 'python scripts/colorshift/make_app_golden.py --only ' + key}, indent=1) + '\n')
     return d
 
 
