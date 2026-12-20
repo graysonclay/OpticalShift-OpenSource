@@ -43,7 +43,7 @@ If your pull request includes commits from more than one author, every author mu
    ```
 
 4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD), from its TypeScript twin `app/src/opticalshift/optics.ts`, or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
-5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs the Python suite on pull requests; run the app's tests yourself.
+5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs both on every pull request: the Python suite on Linux and Windows, and the app's type-check, tests and build on Node 22 and 24.
 6. **Push** the branch to your fork and **open a pull request** against `graysonclay/OpticalShift-OpenSource` `main`.
 7. Fill in the pull request template, then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
 
@@ -95,7 +95,7 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
 2. **You sign the CLA** with the comment above.
 3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
-4. **@graysonclay merges** once the checks pass and the review is done.
+4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose checks all pass.
 
 ## Pull requests
 

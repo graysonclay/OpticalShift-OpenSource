@@ -55,7 +55,7 @@ See [app/README.md](app/README.md) for more.
 
 ### CI
 
-GitHub Actions runs the Python tests and the plate benchmarks on pushes and pull requests to main. The app's tests run locally for now (`corepack pnpm test`).
+GitHub Actions runs two workflows on pushes and pull requests to main: the Python tests (on Linux and Windows) with the plate benchmarks, and the app's type-check, tests and build (on Node 22 and 24).
 
 ## Contributing
 

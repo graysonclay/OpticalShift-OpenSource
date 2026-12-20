@@ -1,0 +1,45 @@
+name: OpticalShift app
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+# Least privilege: checkout only. Fork PRs get a read-only token and no repository secrets.
+permissions:
+  contents: read
+# Cancel superseded PR runs so rapid force-pushes do not pile up. Keep main and manual runs.
+concurrency:
+  group: app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  app:
+    # GitHub-hosted runner only. Node 22 is the oldest version the app supports; 24 is the current LTS.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # pnpm comes from corepack at the version app/package.json pins.
+      - run: corepack enable
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Type-check
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
