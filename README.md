@@ -33,6 +33,14 @@ Replace the example filament file with your own spools' hex and TD. Slice the 3M
 
 GitHub Actions runs the tests and the plate benchmarks on pushes and pull requests to main.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the Python test suite, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
+
+## Support
+
+A voluntary donation helps fund open-source Project OpticalShift development and CI hardware: [donate via Stripe](https://donate.stripe.com/cNi14na680mLbJb7ngdIA0e). A donation includes no licence. OpticalShift remains available under AGPL-3.0.
+
 ## Licence
 
 Copyright (C) 2026 graysonclay. OpticalShift is free and open-source software under the [GNU Affero General Public License v3.0](LICENSE): you may use, study, change and share it, and sell prints made with it. Anyone who distributes it, or a changed version, or runs a changed version as a network service, must release their source under the same licence.
