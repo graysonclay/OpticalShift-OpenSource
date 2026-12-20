@@ -104,7 +104,7 @@ A reviewer should know what a pull request does from its first two sentences.
 **Title.** A conventional commit in plain language that says what is different now: `type(scope): summary`.
 
 - **Type:** `feat`, `fix`, `perf`, `docs`, `test`, `chore` or `revert`.
-- **Scope (optional):** `app`, `planner`, `optics`, `plates`, `checkers`, `ci`, `docs` or `repo`. Join two with a comma.
+- **Scope (optional):** `app`, `planner`, `optics`, `plates`, `checkers`, `ci`, `docs` or `repo`, and no other. Join two with a comma.
 - **Summary:** what a user or contributor will notice, not what you edited. "the tilt preview no longer flickers", not "update preview.ts". At most 100 characters in all, and no full stop.
 
 **Description.** Four parts, in this order:
@@ -145,7 +145,7 @@ The "Pull request format" check runs on every pull request and says what to fix.
 
 - **Say which model.** End the description with the model line (see [Title and description](#title-and-description)).
 - **Some models are not accepted.** The list is [.github/blocked-models.txt](.github/blocked-models.txt). Do not send code written or edited with a model on it.
-- **A pull request that names a blocked model is closed automatically**, usually within half an hour. The check reads the title, the branch name, the description, and every commit's message and author. It cannot tell why a model is named, so do not name a blocked model in a pull request that did not use one.
+- **A pull request that names a blocked model is closed automatically**, usually within half an hour. The check reads the title, the branch name, the description, and the message and author of each commit (the first 300). It cannot tell why a model is named, so do not name a blocked model in a pull request that did not use one. To suggest a model for the list, open an issue, not a pull request.
 - **Do not hide it.** A pull request found to use a blocked model without saying so is closed, and a merged one may be reverted.
 - **Closed by mistake?** Reply on the closed pull request and @graysonclay will take a look.
 

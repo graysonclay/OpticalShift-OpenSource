@@ -38,6 +38,7 @@ class Title(unittest.TestCase):
     def test_other_titles_say_what_to_fix(self):
         for title, word in (('Fix the tilt preview', 'type(scope)'), ('fix(App): flicker', 'type(scope)'), ('fix:flicker', 'type(scope)'),
                             ('', 'type(scope)'), (None, 'type(scope)'), ('bugfix(app): flicker', "'bugfix' is not one of"),
+                            ('fix(preview): flicker', "'preview' is not one of"), ('fix(app,ui): flicker', "'ui' is not one of"),
                             ('fix(app): the preview no longer flickers.', 'no full stop'), ('fix(app): ' + 'x' * 100, 'keep it to 100')):
             with self.subTest(title=title):
                 found = pf.title_problems(title)
@@ -93,9 +94,11 @@ class RepositoryFiles(unittest.TestCase):
         guide = (ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8')
         for name in pf.SECTIONS:
             self.assertIn(f'\n## {name}\n', template)
+        self.assertIn(f"Types: {', '.join(pf.TYPES)}.", template)
+        self.assertIn(f"Scope (optional): {', '.join(pf.SCOPES)}.", template)
+        for word in pf.TYPES + pf.SCOPES:
+            self.assertIn(f'`{word}`', guide)
         for text in (template, guide):
-            for t in pf.TYPES:
-                self.assertIn(t, text)
             self.assertIn('Written with MODEL in TOOL.', text)
             self.assertIn('No AI model was used.', text)
         self.assertIn('\n## Title and description\n', guide)
