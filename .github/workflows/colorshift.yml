@@ -5,16 +5,25 @@ on:
     branches: [main]
   push:
     branches: [main]
+# Least privilege: checkout only. Fork PRs get a read-only token and no repository secrets.
 permissions:
   contents: read
+# Cancel superseded PR runs so rapid force-pushes do not pile up. Keep main and manual runs.
+concurrency:
+  group: colorshift-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   colorshift:
+    # GitHub-hosted runner only.
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           path: candidate
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -26,6 +35,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: trusted
+          persist-credentials: false
       - name: Evaluate candidate export against base-branch evaluator
         shell: bash
         run: |
