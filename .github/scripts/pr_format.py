@@ -45,6 +45,24 @@ def title_problems(title):
     return out
 
 
+def split(text):
+    """[(heading, text)] in order, the first heading being '' for what comes before any. A "## " line inside a code
+    fence is text, not a heading."""
+    out, fence = [['', []]], None
+    for line in text.split('\n'):
+        mark = re.match(r' {0,3}(`{3,}|~{3,})', line)
+        if mark and fence is None:
+            fence = mark.group(1)
+        elif mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not line.strip(' `~'):
+            fence = None
+        heading = None if fence or mark else re.match(r'## +(.+?)[ \t]*$', line)
+        if heading:
+            out.append([heading.group(1).strip(), []])
+        else:
+            out[-1][1].append(line)
+    return [(h, '\n'.join(t).strip()) for h, t in out]
+
+
 def body_problems(body):
     text = re.sub(r'<!--.*?-->', '', BOT_BLOCK.sub('', body or ''), flags=re.S).replace('\r\n', '\n')
     lines = text.rstrip().split('\n')
@@ -54,19 +72,22 @@ def body_problems(body):
     has_model = bool(MODEL_LINE.match(last))
     if has_model:
         lines.pop()
-    parts = re.split(r'^## +(.+?)[ \t]*$', '\n'.join(lines), flags=re.M)      # [before, heading, text, heading, text, ...]
+    parts = split('\n'.join(lines))
     out = []
-    gist = parts[0].strip()
+    gist = parts[0][1]
     if not gist:
         out.append('description: start with the gist, two sentences above the first heading')
     elif len(gist.split()) > GIST_MAX_WORDS:
         out.append(f'description: the gist is {len(gist.split())} words; keep it to two sentences and move the rest under "## Change"')
-    sections = {parts[k].strip().lower(): parts[k + 1].strip() for k in range(1, len(parts) - 1, 2)}
+    sections = {heading.lower(): text for heading, text in parts[1:]}
     for name in SECTIONS:
         if name.lower() not in sections:
             out.append(f'description: add a "## {name}" section')
         elif not sections[name.lower()]:
             out.append(f'description: "## {name}" is empty')
+    order = [heading.lower() for heading, _ in parts[1:] if heading.lower() in [s.lower() for s in SECTIONS]]
+    if sorted(set(order), key=order.index) != [s.lower() for s in SECTIONS if s.lower() in order]:
+        out.append('description: put ' + ' before '.join(f'"## {s}"' for s in SECTIONS))
     if not has_model:
         out.append('description: end with the model line, exactly "Written with MODEL in TOOL." or "No AI model was used."')
     return out

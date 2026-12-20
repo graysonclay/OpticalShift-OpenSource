@@ -19,6 +19,7 @@ Runs in GitHub Actions from main (.github/workflows/model-policy.yml). Needs GIT
 usage: model_policy.py [--dry-run] [--no-exempt]
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -31,6 +32,8 @@ HERE = Path(__file__).resolve().parent
 MODELS = HERE.parent / 'blocked-models.txt'
 REVIEWED = 'model-policy-reviewed'          # label: the maintainer has looked, leave this pull request alone
 CLOSED = 'blocked-model'                    # label put on a pull request this closes
+MARKER = '<!-- model-policy -->'            # in the closing comment, so it is never posted twice
+BOT = 'github-actions[bot]'                 # who the scheduled job comments as
 API = 'https://api.github.com'
 MAX_COMMIT_PAGES = 3                        # 100 commits a page
 
@@ -96,19 +99,33 @@ def labelled(pr, name):
     return any((label.get('name') or '') == name for label in pr.get('labels') or [])
 
 
+def same(a, b):
+    """True when two readings of a pull request show the same commit, title and description."""
+    return all((a.get(k) or '') == (b.get(k) or '') for k in ('title', 'body')) and \
+        (a.get('head') or {}).get('sha') == (b.get('head') or {}).get('sha')
+
+
 def close(pr, hits, repo, token):
-    """Comment, label, close. A pull request that already carries the label was commented on by an earlier run that
-    then failed to close it, so it is only closed: the comment is never posted twice."""
+    """Comment, label, close; True when it closed. Every step can be repeated after a failure.
+
+    The pull request is read again first: if it was closed, exempted or edited since the run listed it, it is left
+    for the next run to judge afresh. The comment is posted only if this job's comment is not there already."""
     n = pr['number']
-    if not labelled(pr, CLOSED):
+    now = call('GET', f'{API}/repos/{repo}/pulls/{n}', token)
+    if now.get('state') != 'open' or exempt(now) or not same(pr, now):
+        return False
+    said = any(MARKER in (c.get('body') or '') and ((c.get('user') or {}).get('login') == BOT or c.get('author_association') == 'OWNER')
+               for c in pages(f'{API}/repos/{repo}/issues/{n}/comments', token, 5))
+    if not said:
         call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': comment(hits, repo)})
-        call('POST', f'{API}/repos/{repo}/issues/{n}/labels', token, {'labels': [CLOSED]})
+    call('POST', f'{API}/repos/{repo}/issues/{n}/labels', token, {'labels': [CLOSED]})
     call('PATCH', f'{API}/repos/{repo}/pulls/{n}', token, {'state': 'closed'})
+    return True
 
 
 def comment(hits, repo):
     named = '; '.join(f'**{model}** in {where}' for where, model in hits)
-    return (f'This pull request was closed automatically. It names a model this repository does not accept code from: {named}.\n\n'
+    return (f'{MARKER}\nThis pull request was closed automatically. It names a model this repository does not accept code from: {named}.\n\n'
             f'The rule is in [CONTRIBUTING.md](https://github.com/{repo}/blob/main/CONTRIBUTING.md#ai-written-code), and the list is '
             f'[.github/blocked-models.txt](https://github.com/{repo}/blob/main/.github/blocked-models.txt).\n\n'
             'If this is a mistake, reply here and the maintainer will take a look. Please do not open the same change again.')
@@ -122,13 +139,15 @@ def call(method, url, token, data=None):
         return json.loads(r.read().decode('utf-8') or 'null')
 
 
-def pages(url, token, limit):
-    out = []
-    for page in range(1, limit + 1):
+def pages(url, token, limit=None):
+    """Every item of a paged list, or the first `limit` pages of 100."""
+    out, page = [], 1
+    while limit is None or page <= limit:
         got = call('GET', f"{url}{'&' if '?' in url else '?'}per_page=100&page={page}", token)
         out += got
         if len(got) < 100:
             break
+        page += 1
     return out
 
 
@@ -142,7 +161,7 @@ def main(argv=None):
     token, repo = os.environ['GITHUB_TOKEN'], os.environ['GITHUB_REPOSITORY']
     models = load_models()
     closed = failed = 0
-    for pr in pages(f'{API}/repos/{repo}/pulls?state=open', token, 10):
+    for pr in pages(f'{API}/repos/{repo}/pulls?state=open', token):
         n = pr['number']
         why = exempt(pr)
         if why and not a.no_exempt:
@@ -156,9 +175,11 @@ def main(argv=None):
             print(f"#{n}: {'would close' if a.dry_run else 'closing'}: " + '; '.join(f'{m} in {w}' for w, m in hits))
             if a.dry_run:
                 continue
-            close(pr, hits, repo, token)
-            closed += 1
-        except urllib.error.URLError as e:              # HTTPError too; the next run tries this one again
+            if close(pr, hits, repo, token):
+                closed += 1
+            else:
+                print(f'#{n}: changed since it was listed, left for the next run')
+        except (OSError, http.client.HTTPException, ValueError) as e:      # HTTP errors, timeouts, cut-off or bad replies
             failed += 1
             print(f'#{n}: failed, left for the next run: {e}')
     print(f'{closed} pull request(s) closed, {failed} failed; {len(models)} model(s) on the list')
