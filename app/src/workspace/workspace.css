@@ -1,0 +1,194 @@
+/* The OpticalShift workspace: pictures and spools | simulated view | print. Only layout lives here; the
+   shared controls (.panel, .drop-zone, .segmented, button.primary) are in styles.css. */
+
+.os-workspace[hidden] { display: none; }
+
+.os-workspace {
+  min-height: 0;
+}
+
+/* Images | OpticalShift: a thin tab strip, one row, never wraps. */
+.workspace-tabs {
+  display: flex;
+  gap: 2px;
+  min-height: 32px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.workspace-tabs button {
+  min-height: 32px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: rgba(243, 240, 230, 0.7);
+  font-weight: 600;
+}
+
+.workspace-tabs button.selected {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(26, 27, 23, 0.74);
+  color: #f5f6f0;
+}
+
+:root[data-theme="light"] .workspace-tabs { border-bottom-color: rgba(0, 0, 0, 0.12); }
+:root[data-theme="light"] .workspace-tabs button { color: rgba(30, 30, 28, 0.65); }
+:root[data-theme="light"] .workspace-tabs button.selected {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.9);
+  color: #1e1e1c;
+}
+
+/* The OpticalShift workspace has no bottom deck, so it takes the whole shell below the tabs. */
+.app-shell.app-shell.workspace-opticalshift {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app-shell.workspace-opticalshift > .bottom-resize-handle,
+.app-shell.workspace-opticalshift > .command-deck,
+.workspace-frame > [hidden] {
+  display: none !important;
+}
+
+.os-workspace {
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: min(300px, 28vw) 8px minmax(0, 1fr) 8px min(280px, 26vw);
+}
+
+.os-left,
+.os-right {
+  min-width: 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.os-section-title { margin-top: 6px; }
+
+.os-picture { display: flex; flex-direction: column; gap: 4px; }
+
+.os-drop.drop-zone {
+  min-height: 72px;
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.os-drop-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.os-drop-copy .drop-zone-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.os-thumb {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.os-clear { align-self: flex-end; min-height: 26px; padding: 0 10px; }
+
+.os-spools { display: flex; flex-direction: column; gap: 10px; }
+
+.os-spool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 6px 8px;
+  align-items: end;
+}
+
+.os-spool-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.os-spool-head small { margin-left: auto; opacity: 0.7; white-space: nowrap; }
+.os-spool-name { font-weight: 600; }
+
+.os-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.os-td { display: flex; flex-direction: column; gap: 4px; }
+.os-td span { font-size: 12px; opacity: 0.75; }
+.os-td input, .os-width input { width: 100%; }
+
+.os-width { display: flex; flex-direction: column; gap: 4px; }
+
+.os-gutter { min-width: 8px; }
+
+.os-stage {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.os-view {
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.os-canvas { display: block; max-width: 100%; max-height: 100%; image-rendering: auto; }
+
+.os-stage-note {
+  position: absolute;
+  inset: auto 0 16px 0;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.os-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 14px;
+}
+
+.os-tilt { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; min-width: 0; }
+.os-tilt input { flex: 1; min-width: 0; }
+.os-tilt output { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.os-sim-note { opacity: 0.65; }
+
+.os-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.os-stats dt { opacity: 0.7; }
+.os-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.os-warnings { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+
+.os-export { margin-top: auto; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+@media (max-width: 980px) {
+  .os-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    overflow-y: auto;
+  }
+  .os-gutter { display: none; }
+  .os-view { min-height: 320px; }
+}

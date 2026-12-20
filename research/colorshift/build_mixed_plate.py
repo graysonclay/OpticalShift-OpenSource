@@ -162,7 +162,7 @@ if "--sheet-walls" in sys.argv:
 if "--posts" in sys.argv:
     top=top.replace("CS-2 mixed","Segmented OpticalShift")
     ms=ms.replace("CS-2 mixed","Segmented OpticalShift").replace("CS2 ","Post ")
-sh=Path(sys.argv[1]);ps=json.load(open(sh/'Metadata/project_settings.config'))
+sh=Path(sys.argv[1]);ps=json.load(open(sh/'Metadata/project_settings.config',encoding='utf-8'))
 ps.update({'initial_layer_print_height':'0.2','layer_height':'0.08','wall_generator':'arachne','wall_loops':'2','top_shell_layers':'4','bottom_shell_layers':'4',
            'initial_layer_line_width':'0.42','seam_position':'back','enable_support':'0','outer_wall_speed':'35','inner_wall_speed':'60','gap_infill_speed':'30','wipe_tower_x':['15'],'wipe_tower_y':['190']})
 rels='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/Objects/cs2.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'

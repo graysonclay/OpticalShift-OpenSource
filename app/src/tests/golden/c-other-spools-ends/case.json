@@ -1,0 +1,13 @@
+{
+ "name": "Other-spools",
+ "width_mm": 60.0,
+ "top": "inputs/front.png",
+ "tilt": "inputs/tilt.png",
+ "tilt_right": null,
+ "spools": "inputs/other-spools.json",
+ "options": {
+  "label": "3",
+  "tiltRangeFrom": "ends"
+ },
+ "command": "python scripts/colorshift/make_app_golden.py --only c-other-spools-ends"
+}

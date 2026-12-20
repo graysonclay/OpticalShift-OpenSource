@@ -58,6 +58,28 @@ class LayerModelTests(unittest.TestCase):
         (stack, lin), = optics.nearest(self.model, optics.all_stacks(5, 4), back, [want]).values()
         self.assertLess(float(rs.de2000(rs.lab(lin), rs.lab(rs.to_lin(want)))), .5)
 
+    def test_a_stack_on_black_never_starts_with_black_unless_it_is_black_alone(self):
+        kept = optics.on_black(optics.all_stacks(5, 4), optics.BLACK)
+        self.assertIn([optics.BLACK], kept)
+        self.assertTrue(all(s[0] != optics.BLACK for s in kept if len(s) > 1))
+        back = self.model.predict([optics.BLACK] * 40, np.zeros(3))
+        # what was dropped is a colour a kept stack already gives
+        self.assertLess(float(np.abs(self.model.predict([3, 3, 0, 1], back) - self.model.predict([0, 1], back)).max()), 1e-6)
+
+    def test_equal_candidates_resolve_to_the_earlier_stack(self):
+        back = self.model.predict([optics.BLACK] * 40, np.zeros(3))
+        want = rs.to_hex(self.model.predict([1, 1], back))
+        for stacks in ([[1, 1], [2], [1, 1]], [[2], [1, 1], [1, 1]]):
+            (stack, _), = optics.nearest(self.model, stacks, back, [want]).values()
+            self.assertEqual(stack, [1, 1])
+            self.assertEqual(optics.nearest(self.model, stacks, back, [want], shortlist=1)[want][0], [1, 1])
+
+    def test_sequences_are_predicted_on_black(self):
+        reply = optics.oracle(dict(REQUEST, floor_targets=[], cap_targets=[], sequences=[[0, 0, 1], [3]]))
+        back = self.model.predict([optics.BLACK] * 40, np.zeros(3))
+        want = [[round(float(v), 6) for v in self.model.predict(s, back)] for s in ([0, 0, 1], [3])]
+        self.assertEqual(reply['sequences_lin'], want)
+
     def test_floor_candidates_are_runs_within_the_budget(self):
         stacks = optics.run_stacks(5, 12)
         self.assertEqual(len(stacks), len({tuple(s) for s in stacks}))
@@ -78,7 +100,8 @@ class OracleTests(unittest.TestCase):
         self.assertTrue(all(len(c['stack']) <= 12 for c in r['floor'].values()))
         self.assertEqual(set(r['walls']), {'0.0', '0.2'})
         self.assertEqual(len(r['walls']['0.2']['pair']), 3 * 25)
-        self.assertEqual(len(r['walls']['0.2']['solid']), 2 * 5)
+        self.assertEqual(len(r['walls']['0.2']['solid']), 3 * 5)
+        self.assertEqual(r['sequences_lin'], [])
         self.assertEqual(set(r['pure_top']), {str(t) for t in range(5)})
         opt = mv.Optics(r, 0.2, None, 2)                 # what the planners build from it
         self.assertEqual(opt.PL.shape, (25, 3))
@@ -91,7 +114,7 @@ class OracleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             req = Path(d) / 'req.json'
             req.write_text(json.dumps(dict(REQUEST, filaments=optics.load_filaments())))
-            cmd = f"{sys.executable} {ROOT / 'research/colorshift/view/optics.py'} oracle"
+            cmd = f"{Path(sys.executable).as_posix()} {(ROOT / 'research/colorshift/view/optics.py').as_posix()} oracle"
             ext = mv.run_oracle(req, Path(d) / 'ext.json', cmd)
             own = mv.run_oracle(req, Path(d) / 'own.json')
         self.assertEqual(ext, own)

@@ -1,10 +1,18 @@
 # Contributing to OpticalShift
 
-Thanks for helping improve OpticalShift. This repository is the public AGPL-3.0 tree: plate generators, the any-angle rib model, the open hex + TD colour model, slicer and photo checkers, and the plates printed so far.
+Thanks for helping improve OpticalShift. This repository is the public AGPL-3.0 tree: the app, plate generators, the any-angle rib model, the open hex + TD colour model, slicer and photo checkers, and the plates printed so far.
 
 Only [@graysonclay](https://github.com/graysonclay) has merge access to `main`. Every outside change comes in through a pull request. @graysonclay reviews and merges.
 
 Please read [CLA.md](CLA.md) before you open a pull request. The public tree stays AGPL-3.0.
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Ways to help
+
+- **Report a bug or suggest a change.** Open an [issue](https://github.com/graysonclay/OpticalShift-OpenSource/issues). For a larger change, open an issue first so the approach can be agreed before you write it.
+- **Print a plate and photograph it.** Almost everything here is [sim]. Photos of a real print under the real viewing condition are the evidence the project needs most.
+- **Fix or improve the code.** Issues labelled `good first issue` or `help wanted` are a good place to start.
 
 ## Contributor License Agreement (CLA)
 
@@ -34,8 +42,8 @@ If your pull request includes commits from more than one author, every author mu
    git checkout -b your-change-name upstream/main
    ```
 
-4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD) or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
-5. **Run the Python test suite locally** (see below). GitHub Actions runs the same tests on pull requests.
+4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD), from its TypeScript twin `app/src/opticalshift/optics.ts`, or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
+5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs both on every pull request: the Python suite on Linux and Windows, and the app's type-check, tests and build on Node 22 and 24.
 6. **Push** the branch to your fork and **open a pull request** against `graysonclay/OpticalShift-OpenSource` `main`.
 7. Fill in the pull request template, then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
 
@@ -57,16 +65,43 @@ The suite includes `scripts/colorshift/test_leak_guard.py`, which scans tracked 
 To generate a view-test plate after the tests pass:
 
 ```sh
-python research/colorshift/view/make_view_test.py OUT --filaments research/colorshift/filaments/example-5slot.json
+python research/colorshift/view/make_view_test.py OUT --spools research/colorshift/spools/example-5slot.json
 ```
 
-Replace the example filament file with your own spools’ hex and TD. Users never print, photograph, or send a calibration plate.
+Replace the example spool set with your own spools’ hex and TD. Users never print, photograph, or send a calibration plate.
+
+## Working on the app
+
+The app is in `app/`. With Node 22 or later:
+
+```sh
+cd app
+corepack pnpm install
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+corepack pnpm dev
+```
+
+`corepack pnpm dev` serves the app on 127.0.0.1 only.
+
+The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python image planner and of the open model. Two rules keep them the same:
+
+- **Change both.** A change to the planner, the image targets or the model goes into the Python and the TypeScript in the same pull request.
+- **Regenerate the golden cases.** Run `python scripts/colorshift/make_app_golden.py` and commit what it writes to `app/src/tests/golden/`. The app's tests replay those cases.
+
+## What happens after you open a pull request
+
+1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
+2. **You sign the CLA** with the comment above.
+3. **@graysonclay reviews.** Expect questions or change requests. Push more commits to the same branch to answer them.
+4. **@graysonclay merges** once the review is done. `main` only accepts pull requests whose checks all pass.
 
 ## Pull requests
 
 - Target `main`.
 - Describe what changed and why.
-- Confirm the test suite passed locally.
+- Confirm the test suites you ran passed locally.
 - Post the CLA sign-off comment required by [CLA.md](CLA.md).
 - Keep the AGPL-3.0 [LICENSE](LICENSE) unchanged.
 

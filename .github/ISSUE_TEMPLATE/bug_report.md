@@ -1,8 +1,8 @@
 ---
 name: Bug report
-about: Report a problem with OpticalShift generators, checkers, or docs
+about: Report a problem with the OpticalShift app, generators, checkers, or docs
 title: ''
-labels: ''
+labels: bug
 assignees: ''
 ---
 
@@ -20,10 +20,12 @@ assignees: ''
 
 ## Environment
 
+- Part: <!-- the app (app/) or the Python tools -->
 - OS:
-- Python version:
+- Python version, or Node version and browser for the app:
 - Command you ran:
 
 ## Extra context
 
-<!-- Logs, plate names, or files. Do not report security issues here; see SECURITY.md. -->
+<!-- Logs, plate names, or files. Do not attach pictures or spool data you do not want public.
+     Do not report security issues here; see SECURITY.md. -->

@@ -17,6 +17,8 @@ A layer d mm thick then has the closed-form Kubelka-Munk reflectance r and trans
 Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 Stacks here are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
+The same model runs in the app (app/src/opticalshift/optics.ts); scripts/colorshift/make_app_golden.py writes the
+cases that hold the two together.
 
 The oracle
 ----------
@@ -27,7 +29,7 @@ provider. Any other program can stand in for it: see OPTICS.md for the request a
 
 usage:
   optics.py oracle REQUEST.json OUT.json     answer an oracle request with the open model
-  optics.py slabs FILAMENTS.json OUT.json    per-layer r/t of the first four filaments (research/feasibility/sim)
+  optics.py slabs [SPOOLS.json] OUT.json     per-layer r/t of the first four filaments (research/feasibility/sim)
 """
 import argparse
 import itertools
@@ -42,17 +44,21 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ribsim as rs  # noqa: E402
 
-MODEL = 'open-km-td-v1'
+MODEL = 'open-km-td-v2'
 LAYER = 0.08                 # mm per printed layer
 TD_TRANSMITTANCE = 0.05      # a layer TD mm thick lets this much light through (a model convention)
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 R_MIN, R_MAX = 1e-3, 0.995   # keeps K/S finite for pure black and pure white
-DEFAULT_FILAMENTS = HERE.parent / 'filaments' / 'example-5slot.json'
+DEFAULT_FILAMENTS = HERE.parent / 'spools' / 'example-5slot.json'
+CHANNELS = ('cyan', 'magenta', 'yellow', 'black', 'white')      # slot order of a spool set (spools.py)
 BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
 
 
 def load_filaments(path=None):
-    data = json.loads(Path(path or DEFAULT_FILAMENTS).read_text())
+    """[{name, hex, td}] in slot order from a spool set (spools.py), a {"filaments": [...]} file or a bare list."""
+    data = json.loads(Path(path or DEFAULT_FILAMENTS).read_text(encoding='utf-8'))
+    if isinstance(data, dict) and 'filaments' not in data:
+        return [{k: data[c][k] for k in ('name', 'hex', 'td') if k in data[c]} for c in CHANNELS]
     return data['filaments'] if isinstance(data, dict) else data
 
 
@@ -145,9 +151,16 @@ def padded(stacks):
     return np.array([[-1] * (width - len(s)) + s for s in stacks])
 
 
+def on_black(stacks, black):
+    """Candidates for a stack that lies on opaque black: black layers at its bottom change nothing, so every stack
+    that starts with black goes, except black alone. One stack per colour keeps the choice the same everywhere."""
+    return [s for s in stacks if s[0] != black or len(s) == 1]
+
+
 def nearest(model, stacks, backing, targets, shortlist=24, chunk=256):
     """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00.
-    Candidates are shortlisted by Euclidean Lab distance, then ranked by dE00."""
+    Candidates are shortlisted by Euclidean Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the
+    earlier stack, which is never the longer one)."""
     lins = model.predict_many(padded(stacks), backing)
     labs = rs.lab(lins)
     out = {}
@@ -157,7 +170,7 @@ def nearest(model, stacks, backing, targets, shortlist=24, chunk=256):
         tl = rs.lab(np.array([rs.to_lin(h) for h in part]))
         d76 = ((tl[:, None, :] - labs[None, :, :]) ** 2).sum(-1)
         k = min(shortlist, len(stacks))
-        short = np.argpartition(d76, k - 1, axis=1)[:, :k]
+        short = np.sort(np.argsort(d76, axis=1, kind='stable')[:, :k], axis=1)
         for h, t, idx in zip(part, tl, short):
             de = rs.de2000(labs[idx], t[None, :])
             best = int(idx[int(np.argmin(de))])
@@ -175,13 +188,14 @@ def oracle(request):
     lin6 = lambda v: [round(float(x), 6) for x in v]       # noqa: E731
 
     black_inf = model.predict([black] * 40, np.zeros(3))
-    on_black = lambda s: model.predict(s, black_inf)        # noqa: E731
+    seen_on_black = lambda s: model.predict(s, black_inf)   # noqa: E731
 
     floor_layers = int(request.get('floor_layers') or 12)
     floor = {h: {'stack': s, 'lin': lin6(v)} for h, (s, v) in
-             nearest(model, run_stacks(n_tools, floor_layers), black_inf, request.get('floor_targets', [])).items()}
+             nearest(model, on_black(run_stacks(n_tools, floor_layers), black), black_inf,
+                     request.get('floor_targets', [])).items()}
     cap = {h: {'stack': s, 'lin': lin6(v)} for h, (s, v) in
-           nearest(model, all_stacks(n_tools, int(request['cap_layers'])), black_inf,
+           nearest(model, on_black(all_stacks(n_tools, int(request['cap_layers'])), black), black_inf,
                    request.get('cap_targets', [])).items()}
 
     # How much of the wall shows through k black layers under a cap: the worst dE00 of a cap on k black layers
@@ -191,9 +205,9 @@ def oracle(request):
     for k in range(1, 6):
         worst = 0.
         for s in cap_stacks:
-            ref = rs.lab(on_black(list(s)))
+            ref = rs.lab(seen_on_black(list(s)))
             for t in range(n_tools):
-                v = rs.lab(on_black([t] * 30 + [black] * k + list(s)))
+                v = rs.lab(seen_on_black([t] * 30 + [black] * k + list(s)))
                 worst = max(worst, float(rs.de2000(v, ref)))
         through[str(k)] = round(worst, 3)
 
@@ -212,18 +226,20 @@ def oracle(request):
                 for near in range(n_tools):
                     seq = [far] * n + ([core] * n if core >= 0 else []) + [near] * n
                     pair[f'{near}|{core}|{far}'] = p(seq)
-        solid = {f'{t}x{beads}': p([t] * (n * beads)) for beads in (2, 3) for t in range(n_tools)}
+        solid = {f'{t}x{beads}': p([t] * (n * beads)) for beads in (1, 2, 3) for t in range(n_tools)}
         walls[str(behind)] = {'pair': pair, 'solid': solid}
 
     pure_top = {}
     if request.get('rib_layers'):
-        pure_top = {str(t): lin6(on_black([t] * int(request['rib_layers']))) for t in range(n_tools)}
+        pure_top = {str(t): lin6(seen_on_black([t] * int(request['rib_layers']))) for t in range(n_tools)}
+    # Any tool sequences (bottom first), seen from the top on black: e.g. a rib's whole column.
+    sequences_lin = [lin6(seen_on_black(list(s))) for s in request.get('sequences') or []]
 
     return {
         'evidence': '[sim]',
-        'pure_top': pure_top,
+        'pure_top': pure_top, 'sequences_lin': sequences_lin,
         'optics': {'model': MODEL, 'layer_mm': LAYER, 'td_transmittance': TD_TRANSMITTANCE, 'viewing': 'top',
-                   'tools': [f"{f.get('name', i)} {f['hex']} TD {f['td']}" for i, f in enumerate(filaments)]},
+                   'tools': [f"{f.get('name', i)} {f['hex']} TD {f['td']:g}" for i, f in enumerate(filaments)]},
         'black_inf': lin6(black_inf), 'bead_layers': n, 'cap_layers': int(request['cap_layers']),
         'cap_through_black_dE00': through, 'floor': floor, 'cap': cap, 'walls': walls,
     }
@@ -248,7 +264,7 @@ def main(argv=None):
     s.add_argument('out', type=Path)
     a = ap.parse_args(argv)
     if a.cmd == 'oracle':
-        res = oracle(json.loads(a.request.read_text()))
+        res = oracle(json.loads(a.request.read_text(encoding='utf-8')))
         a.out.write_text(json.dumps(res))
         print(f"floors {len(res['floor'])}, caps {len(res['cap'])}, cap through black {res['cap_through_black_dE00']}")
     else:

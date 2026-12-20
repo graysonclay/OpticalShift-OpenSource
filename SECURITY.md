@@ -7,7 +7,7 @@ Please report security issues privately. Do **not** open a public GitHub issue, 
 Use one of these channels:
 
 1. **Email:** [admin@cmykforge.org](mailto:admin@cmykforge.org)
-2. **GitHub private vulnerability reporting:** on this repository, open **Security → Report a vulnerability** (GitHub private advisory). That channel is available after private reporting is enabled in the repository settings.
+2. **GitHub private vulnerability reporting:** on this repository, open **Security → Report a vulnerability** (GitHub private advisory).
 
 Include as much of the following as you can:
 
@@ -22,7 +22,7 @@ The maintainer will acknowledge the report, investigate, and work on a fix. Plea
 
 ## Scope
 
-This policy covers the OpticalShift source in this repository: plate generators, the rib model, the open colour model, checkers, and related scripts. Reports about a third-party slicer, printer firmware, or a separate CMYKForge product should still go to the same private channels so they can be routed.
+This policy covers the OpticalShift source in this repository: the app, plate generators, the rib model, the open colour model, checkers, and related scripts. Reports about a third-party slicer, printer firmware, or a separate CMYKForge product should still go to the same private channels so they can be routed.
 
 ## Public issues
 
