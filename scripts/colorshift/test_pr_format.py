@@ -85,6 +85,7 @@ class Description(unittest.TestCase):
              '"## Verification" is empty'),
             (BODY.replace('Written with Claude Fable 5.2 in Claude Code.\n', ''), 'end with the model line'),
             (BODY.replace('Written with Claude Fable 5.2 in Claude Code.', 'Made by a robot'), 'end with the model line'),
+            (BODY.replace('Written with Claude Fable 5.2 in Claude Code.', 'Written with MODEL in TOOL.'), 'end with the model line'),
             (BODY.replace('The tilt preview flickered', 'word ' * 90 + 'The tilt preview flickered'), 'keep it to two sentences'),
         )
         for body, word in cases:

@@ -6,7 +6,7 @@ It can only see what a pull request says about itself. It reads, for each open p
 - the title and the branch name;
 - the description, without its HTML comments (its last line names the model: CONTRIBUTING.md);
 - every commit message, with its trailers, and every commit's author and committer name and email (the first
-  300 commits).
+  250 commits: GitHub lists no more for a pull request).
 
 It does not read comments or the changed files, and it never checks out or runs a pull request's code. A pull
 request written with a blocked model that does not say so anywhere is not caught: that is for review.
@@ -35,7 +35,7 @@ CLOSED = 'blocked-model'                    # label put on a pull request this c
 MARKER = '<!-- model-policy -->'            # in the closing comment, so it is never posted twice
 BOT = 'github-actions[bot]'                 # who the scheduled job comments as
 API = 'https://api.github.com'
-MAX_COMMIT_PAGES = 3                        # 100 commits a page
+MAX_COMMIT_PAGES = 3                        # 100 commits a page; GitHub stops at 250 for a pull request
 
 
 def load_models(path=MODELS):

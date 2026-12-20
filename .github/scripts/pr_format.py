@@ -69,7 +69,7 @@ def body_problems(body):
     while lines and (not lines[-1].strip() or FOOTER.match(lines[-1].strip())):
         lines.pop()
     last = lines[-1].strip() if lines else ''
-    has_model = bool(MODEL_LINE.match(last))
+    has_model = bool(MODEL_LINE.match(last)) and last != 'Written with MODEL in TOOL.'      # the template's own words
     if has_model:
         lines.pop()
     parts = split('\n'.join(lines))
