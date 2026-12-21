@@ -4,3 +4,14 @@ __pycache__/
 test-results/
 .slicer-datadir/
 research/feasibility/sim/slabs.json
+# Output folders the README's commands write to, and evidence kept beside a print
+OUT/
+out/
+evidence/
+# Other virtual environments, local secrets and editor settings
+.venv/
+venv/
+.env
+.env.*
+.idea/
+.vscode/
