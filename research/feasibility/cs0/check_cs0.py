@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Reconstruct what the G-code really extrudes. usage: check_cs0.py <plate_1.gcode> <layout.json> <sliced.3mf> <out.png>"""
+"""CS0 G-code VISUALISER, not a checker: it draws what the G-code extrudes (top view and cross-sections) and
+prints a few slice numbers, for a person to look at. It asserts nothing and has no failing exit status, so a
+wrong slice passes it. It also reads G2/G3 arcs as straight lines and ignores whether E is absolute or relative
+(E is used only to tell extruding moves apart). For a pass/fail check of a plate's filaments per region and layer, use the
+checkers in scripts/colorshift/ (view_plate_check.py, image_plate.py, rectangular.py ...).
+
+usage: check_cs0.py <plate_1.gcode> <layout.json> <sliced.3mf> <out.png>"""
 import re,sys,json,zipfile,numpy as np
 from PIL import Image,ImageDraw
 g,lay,s3,out=sys.argv[1:5]

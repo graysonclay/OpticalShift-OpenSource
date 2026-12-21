@@ -127,6 +127,7 @@
 .os-td input, .os-width input { width: 100%; }
 
 .os-width { display: flex; flex-direction: column; gap: 4px; }
+.os-field-error { grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 
 .os-gutter { min-width: 8px; }
 

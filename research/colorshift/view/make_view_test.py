@@ -20,10 +20,11 @@ that answers the same oracle request (--optics-cmd, see OPTICS.md). Spools are a
 
 Everything this writes is [sim] until the print is photographed.
 
-usage: make_view_test.py OUT_DIR [--spools SET.json] [--optics-cmd CMD] [--behind 0.2]
+usage: make_view_test.py OUT_DIR [--spools SET.json] [--optics-cmd CMD] [--optics-timeout SECONDS] [--behind 0.2]
 """
 import argparse
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -108,20 +109,123 @@ def tilt_targets(g):
 
 
 # ---- optics ----
-def run_oracle(request, out, optics_cmd=None, spools=None):
+OPTICS_TIMEOUT = 600.      # seconds an --optics-cmd provider may take per request, unless --optics-timeout or
+OPTICS_TIMEOUT_ENV = 'OPTICALSHIFT_OPTICS_TIMEOUT'     # this environment variable says otherwise
+
+
+def optics_timeout(value=None):
+    """Seconds an --optics-cmd provider may take: `value`, else $OPTICALSHIFT_OPTICS_TIMEOUT, else 600."""
+    if value is None:
+        env = os.environ.get(OPTICS_TIMEOUT_ENV)
+        try:
+            value = float(env) if env else OPTICS_TIMEOUT
+        except ValueError:
+            raise SystemExit(f'{OPTICS_TIMEOUT_ENV} must be a number of seconds, not {env!r}') from None
+    if not value > 0:
+        raise SystemExit(f'the optics timeout must be more than 0 seconds, not {value}')
+    return float(value)
+
+
+def split_command(cmd, posix=None):
+    """--optics-cmd as an argument list. POSIX shell rules, except on Windows (posix=False), where backslashes in
+    paths are kept and one pair of surrounding quotes is taken off each word."""
+    posix = os.name != 'nt' if posix is None else posix
+    words = shlex.split(cmd, posix=posix)
+    if not posix:
+        words = [w[1:-1] if len(w) >= 2 and w[0] == w[-1] and w[0] in '"\'' else w for w in words]
+    if not words:
+        raise SystemExit('--optics-cmd is empty')
+    return words
+
+
+def check_reply(request, reply, source):
+    """Refuse a reply that does not answer the request (see OPTICS.md): every requested floor and cap target, a
+    walls entry per requested behind, the through-black check for 1 to 5 black layers, black_inf, pure_top when
+    rib_layers is set, and one colour per requested sequence: what the planners read."""
+    def bad(why):
+        raise SystemExit(f'the optics reply from {source} {why} (see research/colorshift/OPTICS.md)')
+    if not isinstance(reply, dict):
+        bad('is not a JSON object')
+    for key in ('floor', 'cap', 'walls', 'cap_through_black_dE00'):
+        if not isinstance(reply.get(key), dict):
+            bad(f'has no "{key}" object')
+    n_tools = len(request.get('filaments') or optics.load_filaments())
+    for kind in ('floor', 'cap'):
+        for h in request.get(f'{kind}_targets') or []:
+            entry = reply[kind].get(h)
+            if not isinstance(entry, dict) or not isinstance(entry.get('stack'), list) or \
+                    not isinstance(entry.get('lin'), list) or len(entry['lin']) != 3:
+                bad(f'has no {kind} stack and colour for {h}')
+            if not all(isinstance(t, int) and 0 <= t < n_tools for t in entry['stack']):
+                bad(f'has a {kind} stack for {h} with tools outside the spool set: {entry["stack"]}')
+    through = reply['cap_through_black_dE00']
+    if not all(isinstance(through.get(str(k)), (int, float)) for k in range(1, 6)):
+        bad('has no through-black numbers for 1 to 5 black layers in "cap_through_black_dE00"')
+    if not _is_lin(reply.get('black_inf')):
+        bad('has no "black_inf" colour')
+    for behind in request.get('behind') or []:
+        w = [v for k, v in reply['walls'].items() if _is_close(k, behind)]
+        if not w or not isinstance(w[0], dict) or not isinstance(w[0].get('pair'), dict) or \
+                not isinstance(w[0].get('solid'), dict):
+            bad(f'has no walls (pair and solid) for behind {behind}')
+    if request.get('rib_layers'):
+        pure = reply.get('pure_top')
+        if not isinstance(pure, dict) or not all(_is_lin(pure.get(str(t))) for t in range(n_tools)):
+            bad('has no "pure_top" colour for every tool (the request sets rib_layers)')
+    if request.get('sequences'):
+        seqs = reply.get('sequences_lin') or []
+        if len(seqs) != len(request['sequences']) or not all(_is_lin(v) for v in seqs):
+            bad(f'has {len(seqs)} colours in "sequences_lin" for {len(request["sequences"])} requested sequences')
+    return reply
+
+
+def _is_lin(v):
+    """A colour as the reply gives it: three numbers."""
+    return isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v)
+
+
+def _is_close(key, value):
+    try:
+        return abs(float(key) - float(value)) < 1e-9
+    except (TypeError, ValueError):
+        return False
+
+
+def run_oracle(request, out, optics_cmd=None, spools=None, timeout=None):
     """Answer an oracle request (a JSON file) and write the reply to `out`. With `optics_cmd`, run that program as
-    `CMD REQUEST OUT` instead of the open model (see OPTICS.md for the format).
+    `CMD REQUEST OUT` instead of the open model (see OPTICS.md for the format). `out` is removed first, so a reply
+    left by an earlier run is never read; the provider must write a new one within `timeout` seconds (default
+    optics_timeout()). Either reply is checked against the request (check_reply).
     spools: a spools.check()ed set, written into the request as its `filaments` (None: the request's own, or the
     example set)."""
     if spools is not None:
         r = json.loads(Path(request).read_text())
         r['filaments'] = sp.filaments(spools)
         Path(request).write_text(json.dumps(r))
+    req = json.loads(Path(request).read_text())
+    Path(out).unlink(missing_ok=True)
     if optics_cmd:
-        subprocess.run(shlex.split(optics_cmd) + [str(Path(request).resolve()), str(Path(out).resolve())], check=True)
-    else:
-        Path(out).write_text(json.dumps(optics.oracle(json.loads(Path(request).read_text()))))
-    return json.loads(Path(out).read_text())
+        timeout = optics_timeout(timeout)
+        cmd = split_command(optics_cmd) + [str(Path(request).resolve()), str(Path(out).resolve())]
+        try:
+            subprocess.run(cmd, check=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f'the optics provider took longer than {timeout:g} s and was stopped: {optics_cmd} '
+                             f'(--optics-timeout or {OPTICS_TIMEOUT_ENV} allows longer)') from None
+        except subprocess.CalledProcessError as e:
+            raise SystemExit(f'the optics provider failed with exit status {e.returncode}: {optics_cmd}') from None
+        except OSError as e:
+            raise SystemExit(f'the optics provider could not be started: {optics_cmd} ({e})') from None
+        if not Path(out).is_file():
+            raise SystemExit(f'the optics provider wrote no reply to {Path(out).name}: {optics_cmd}')
+        try:
+            reply = json.loads(Path(out).read_text())
+        except ValueError as e:
+            raise SystemExit(f'the optics reply from {optics_cmd} is not JSON: {e}') from None
+        return check_reply(req, reply, optics_cmd)
+    reply = optics.oracle(req)
+    Path(out).write_text(json.dumps(reply))
+    return check_reply(req, json.loads(Path(out).read_text()), 'the open model')
 
 
 def optics_info(oracle):
@@ -382,6 +486,8 @@ def main(argv=None):
     ap.add_argument('--spools', type=Path, help='spool set JSON (spools.py): a hex and TD per channel; default '
                     'spools/example-5slot.json')
     ap.add_argument('--optics-cmd', help='external optics provider, run as CMD REQUEST OUT (see OPTICS.md)')
+    ap.add_argument('--optics-timeout', type=float, metavar='SECONDS',
+                    help=f'stop an --optics-cmd provider after this long (default ${OPTICS_TIMEOUT_ENV} or 600)')
     ap.add_argument('--behind', type=float, default=0.2,
                     help='reflectance seen through a rib behind its far face (0 = black)')
     a = ap.parse_args(argv)
@@ -402,7 +508,7 @@ def main(argv=None):
     req.write_text(json.dumps({'floor_targets': floor_t, 'cap_targets': cap_t, 'cap_layers': g['cap_layers'],
                                'bead_layers': g['bead_layers'], 'behind': behinds, 'rib_layers': g['rib_layers']}))
     spools = sp.load(a.spools)
-    oracle = run_oracle(req, a.out / 'oracle.json', a.optics_cmd, spools)
+    oracle = run_oracle(req, a.out / 'oracle.json', a.optics_cmd, spools, a.optics_timeout)
     req.unlink()
     if oracle['cap_through_black_dE00'][str(g['k_under'])] > 4:
         raise SystemExit(f"walls show through {g['k_under']} black layers under the caps: {oracle['cap_through_black_dE00']}")

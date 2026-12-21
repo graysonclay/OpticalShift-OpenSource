@@ -1,0 +1,41 @@
+# Weekly dependency updates, one grouped pull request per ecosystem and directory.
+#
+# - npm (/app): the app's packages. A change that moves the app's results fails the golden cases in app/src/tests.
+# - pip (/research/colorshift): the Python tools' pins. A new numpy, shapely or Pillow can move the planner's
+#   numbers; rerun scripts/colorshift/make_app_golden.py and check that app/src/tests/golden/ does not change.
+# - pip (/.github): requirements-review.txt, the hash-locked packages of the Claude review job.
+# - github-actions (/): the actions every workflow uses, pinned to full commit SHAs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      app:
+        patterns: ['*']
+  - package-ecosystem: pip
+    directory: /research/colorshift
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      python-tools:
+        patterns: ['*']
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      review-job:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']

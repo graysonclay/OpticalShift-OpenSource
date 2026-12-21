@@ -6,6 +6,7 @@
 //   planOpticalShift({ front, tilt, tiltRight?, spools, widthMm, options }) -> { plan, warnings, stats }
 //   writeOpticalShift3mf(plan) -> Uint8Array
 //   renderTilt(plan, angleDeg, w, h) -> RGBA
+import { checkBed } from "./bed";
 import { BASE_LAYERS, BLACK } from "./geometry";
 import { openOracle, type Oracle } from "./oracle";
 import { buildPlate, type Plate } from "./plate";
@@ -17,6 +18,7 @@ import { writePlate3mf } from "./threemf";
 
 export { checkSpools, EXAMPLE_SPOOLS, SpoolSetError, CHANNELS, type SpoolSet, type Spool } from "./spools";
 export { prepare as prepareTargets, type RgbaImage, type Prepared } from "./targets";
+export { BED_MM, bedProblem, plannedPlateSize } from "./bed";
 export { PlanError, type PlanOptions, type PlanJson, type PlanView, type CapMode } from "./planner";
 export { openOracle, opticsInfo, spoolFilaments, type Oracle, type OracleRequest, type OracleResponse } from "./oracle";
 export { plateImage, FRONT_FRAME_MAX_DEG, MAX_TILT_DEG, type RenderOptions, type Frame } from "./preview";
@@ -104,8 +106,11 @@ function plateStats(plan: PlanJson, plate: Plate, size: [number, number], cells:
 export function planOpticalShift(input: OpticalShiftInput): OpticalShiftResult {
   const spools = checkSpools(input.spools ?? EXAMPLE_SPOOLS);
   const o = input.options ?? {};
+  const widthMm = input.widthMm ?? 100;
+  // Before any raster is allocated: a plate larger than the bed is refused with the widest width that fits.
+  checkBed(widthMm, input.front.width / input.front.height, { heightMm: o.heightMm, rowMm: o.rowMm });
   const prep: Prepared = prepare(input.front, input.tilt, input.tiltRight ?? null, {
-    widthMm: input.widthMm ?? 100,
+    widthMm,
     heightMm: o.heightMm,
     rowMm: o.rowMm,
     floorCells: o.floorCells
