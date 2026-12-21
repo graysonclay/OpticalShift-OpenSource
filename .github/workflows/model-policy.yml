@@ -28,9 +28,10 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # The script uses only the standard library, so this job installs no packages.
       - name: Close pull requests that name a blocked model
         run: python3 .github/scripts/model_policy.py
         env:

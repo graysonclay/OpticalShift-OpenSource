@@ -307,7 +307,23 @@ class RepositoryFiles(unittest.TestCase):
         self.assertNotIn('ref:', text)
         self.assertNotIn('repository:', text)                            # the checkout takes no other repository
         self.assertIn('persist-credentials: false', text)
-        self.assertRegex(text, r'pip install anthropic==\d+\.\d+\.\d+\n')
+        self.assertIn('pip install --require-hashes -r .github/requirements-review.txt\n', text)
+
+    def test_the_review_job_installs_hash_locked_packages_only(self):
+        text = (ROOT / '.github/requirements-review.txt').read_text(encoding='utf-8')
+        pins = re.findall(r'^([a-z0-9][a-z0-9._-]*)==(\S+) \\$', text, flags=re.M | re.I)
+        self.assertIn('anthropic', [name for name, _ in pins])
+        requirements = [line for line in text.splitlines() if line and not line.startswith((' ', '#'))]
+        self.assertEqual(len(requirements), len(pins))                 # every requirement is an exact pin
+        for block in re.split(r'\n(?=[a-z0-9])', text.split('\n', 2)[2], flags=re.I):
+            with self.subTest(block=block.split(' ', 1)[0]):
+                self.assertRegex(block, r'--hash=sha256:[0-9a-f]{64}')
+
+    def test_every_action_is_pinned_to_a_commit(self):
+        for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+            for use in re.findall(r'^\s*-?\s*uses:\s*(\S+.*)$', path.read_text(encoding='utf-8'), flags=re.M):
+                with self.subTest(workflow=path.name, uses=use):
+                    self.assertRegex(use, r'^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40} # v\d+\.\d+\.\d+$')
 
     def test_the_limits_are_sane(self):
         self.assertLess(cr.MAX_INPUT_TOKENS, 100_000)
