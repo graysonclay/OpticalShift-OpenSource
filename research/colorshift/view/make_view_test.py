@@ -109,8 +109,8 @@ def tilt_targets(g):
 
 
 # ---- optics ----
-OPTICS_TIMEOUT = 600.      # seconds an --optics-cmd provider may take per request (--optics-timeout, or this env var:)
-OPTICS_TIMEOUT_ENV = 'OPTICALSHIFT_OPTICS_TIMEOUT'
+OPTICS_TIMEOUT = 600.      # seconds an --optics-cmd provider may take per request, unless --optics-timeout or
+OPTICS_TIMEOUT_ENV = 'OPTICALSHIFT_OPTICS_TIMEOUT'     # this environment variable says otherwise
 
 
 def optics_timeout(value=None):
