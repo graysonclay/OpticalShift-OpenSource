@@ -5,7 +5,9 @@ import { defineConfig } from "vitest/config";
 // Nothing in the app calls a network service.
 export default defineConfig({
   plugins: [react()],
-  // Relative asset paths, so the built app also opens from a folder or a file:// page.
+  // Relative asset paths, so the built app works from any folder it is served from. It must be served, not opened
+  // as a file: browsers do not load its module scripts and module worker from a file:// page. Serve the build with
+  // `corepack pnpm preview` (127.0.0.1 only, below).
   base: "./",
   worker: { format: "es" },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
