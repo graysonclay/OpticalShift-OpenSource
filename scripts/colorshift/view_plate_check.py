@@ -4,7 +4,9 @@ its single-filament wall tiles.
 Same method as image_plate.py: every extruding move is sampled every 0.05 mm, a sample counts toward a cell
 only clear of its edges, and a cell-layer passes when the planned filament has the majority there. Each
 0.42 mm bead of a rib (left face, core, right face) is its own cell, so this also shows that the slicer laid
-the core as its own line. This checks toolpaths only; colour comes from the print.
+the core as its own line. The pass rule is image_plate.failures: no wrong filament, 95% of the plate's
+cell-layers sampled, and no region (a panel's caps, a bead of its walls, a wall tile ...) more than 5% unsampled.
+This checks toolpaths only; colour comes from the print.
 
 usage: python scripts/colorshift/view_plate_check.py PLAN.json MODEL.3mf --sliced SLICED.3mf
 (MODEL.layout.json must sit next to MODEL.3mf.)"""
@@ -16,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'research/colorshift/view'))
-from image_plate import MIN_SAMPLED, bin_cell, extrusion_samples, gcode_lines, sha, summary  # noqa: E402
+from image_plate import bin_cell, extrusion_samples, failures, gcode_lines, sha, summary  # noqa: E402
 import view_plate as vp  # noqa: E402
 
 
@@ -39,16 +41,23 @@ def doses(plan, layout, lines):
     return out
 
 
-def region_of(plan, kind, i, c, r, k):
+def area_columns(plan, kind, i):
+    """Column kinds of area i (view_plate.columns)."""
+    if kind == 'tile':
+        return vp.columns(vp.tile_geometry(plan), None)[1]
+    return vp.columns(plan['geometry'], plan['panels'][i]['core'])[1]
+
+
+def region_of(plan, kind, i, c, r, k, kinds=None):
+    """The region a cell-layer counts toward. kinds: area_columns(plan, kind, i), when the caller has it."""
     g = plan['geometry']
+    kinds = kinds or area_columns(plan, kind, i)
     if kind == 'tile':
         name = vp.NAMES[plan['wall_tiles']['tools'][i]]
-        _, kinds = vp.columns(vp.tile_geometry(plan), None)
         if kinds[c][0] == 'floor':
             return f'wall tile {name}: groove floor'
         return f'wall tile {name}: ' + ('under the rib' if k < g['floor_layers'] else 'rib')
     panel = plan['panels'][i]
-    _, kinds = vp.columns(g, panel['core'])
     kd, p, bead = kinds[c]
     cap_n = len(plan['stacks'][panel['cap'][r][p]])
     if kd == 'floor':
@@ -70,9 +79,10 @@ def check(plan, layout, lines):
     errors = []
     total = 0
     for a, (kind, i, _, _, cells) in enumerate(vp.areas(plan)):
+        kinds = area_columns(plan, kind, i)
         for (c, r, k), tool in sorted(cells.items()):
             total += 1
-            region = region_of(plan, kind, i, c, r, k)
+            region = region_of(plan, kind, i, c, r, k, kinds)
             d = got.get((a, c, r, k))
             if not d:
                 stats[region]['no samples'] += 1
@@ -107,11 +117,10 @@ def main(argv=None):
     report = {'physical': 'NOT_RUN', 'plan_sha256': sha(a.plan), 'model_sha256': sha(a.model),
               'sliced_sha256': sha(a.sliced), 'slice': summary(lines), **check(plan, layout, lines)}
     print(json.dumps(report, indent=1))
-    if report['sampled'] < MIN_SAMPLED * report['cell_layers']:
-        print(f"FAIL: only {report['sampled']} of {report['cell_layers']} cell-layers sampled "
-              f"(need {MIN_SAMPLED:.0%}): the slice is missing relief, misplaced or unreadable", file=sys.stderr)
-        return 1
-    return 1 if report['wrong'] else 0
+    bad = failures(report)
+    for why in bad:
+        print(f'FAIL: {why}', file=sys.stderr)
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':

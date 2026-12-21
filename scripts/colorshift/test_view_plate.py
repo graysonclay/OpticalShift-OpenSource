@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'research/colorshift/view'))
 import ribsim as rs  # noqa: E402
 import view_plate as vp  # noqa: E402
-from view_plate_check import check, sha  # noqa: E402
+import view_plate_check  # noqa: E402
+from view_plate_check import area_columns, check, region_of, sha  # noqa: E402
 import build_image_plate as bp  # noqa: E402
 import make_image_plate as mi  # noqa: E402
 import make_view_test as mv  # noqa: E402
@@ -38,14 +39,18 @@ def tearDownModule():
     _tmp.cleanup()
 
 
-def stub_gcode(plan, layout):
+def stub_gcode(plan, layout, skip=None):
     """G-code a perfect slicer would write: one relative-E line through the middle of every planned cell-layer,
-    with that cell's tool, in the plate coordinates the layout gives."""
+    with that cell's tool, in the plate coordinates the layout gives. skip(region, layer): leave out the
+    cell-layers it is true for (region as view_plate_check.region_of names it)."""
     origins = [(layout['ox'] + x, layout['oy'] + y)
                for x, y in layout['panel_origins'] + (layout.get('tile_origins') or [])]
     by_layer = {}
     for (kind, i, ag, xs, cells), (ox, oy) in zip(vp.areas(plan), origins):
+        kinds = area_columns(plan, kind, i)
         for (c, r, k), tool in cells.items():
+            if skip and skip(region_of(plan, kind, i, c, r, k, kinds), k):
+                continue
             y = oy + (ag['n_rows'] - 1 - r + .5) * ag['row_mm']
             by_layer.setdefault(k, []).append((tool, ox + xs[c] + .12, ox + xs[c + 1] - .12, y))
     lines = ['M83']
@@ -224,6 +229,84 @@ class ImagePlateTests(unittest.TestCase):
         self.assertEqual(mi.front_cap([red, near, black], red, [black, black], 60., 3.), 1)
 
 
+class ImagePlateOptionTests(unittest.TestCase):
+    """make_image_plate.py refuses what it cannot plan or print before it plans or writes anything."""
+
+    def setUp(self):
+        from PIL import Image
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        for name, size in (('wide', (160, 40)), ('square', (100, 100)), ('tall', (40, 120)), ('pole', (20, 200))):
+            im = Image.new('RGB', size, (200, 40, 40))
+            im.paste((20, 20, 20), (0, 0, size[0] // 2, size[1]))
+            im.save(self.d / f'{name}.png')
+        self.out = self.d / 'out'
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_plate(self, *extra, top='wide', out=None):
+        argv = [str(out or self.out), 'T', '--top', str(self.d / f'{top}.png'), '--tilt', str(self.d / 'wide.png'),
+                '--width-mm', '40', '--no-build', *extra]
+        with contextlib.redirect_stdout(io.StringIO()):
+            return mi.main(argv)
+
+    def refused(self, *extra, top='wide'):
+        with self.assertRaises(SystemExit) as e:
+            self.run_plate(*extra, top=top)
+        self.assertFalse(self.out.exists(), 'nothing is written before the options are checked')
+        return str(e.exception)
+
+    def test_bad_options_are_refused_up_front(self):
+        for extra, words in ((['--label', '5'], '--label must be one of 1 2 3 4'),
+                             (['--label', 'U'], '--label must be one of'),
+                             (['--tilt-range', '70', '30'], 'HI must be more than 2 L* above LO'),
+                             (['--tilt-range', '40', '42'], 'HI must be more than 2'),
+                             (['--k-under', '-1'], '--k-under must be 0 or more'),
+                             (['--cap-layers', '0'], '--cap-layers must be 1 to 6'),
+                             (['--cap-layers', '8'], '--cap-layers must be 1 to 6'),
+                             (['--floor-cells', '0'], '--floor-cells must be at least 1'),
+                             (['--rib-layers', '9'], 'leaves no wall'),
+                             (['--rib-layers', '12', '--k-under', '8'], 'use at least 13'),
+                             (['--pitch', '0.8'], 'leaves no groove'),
+                             (['--optics-cmd', 'provider', '--optics-timeout', '0'], 'more than 0 seconds'),
+                             (['--width-mm', '2'], 'width 2 mm is narrower than one 3 mm rib period'),
+                             (['--width-mm', '18'], '18 mm is too narrow for the front-strip marks')):
+            with self.subTest(extra=extra):
+                self.assertIn(words, self.refused(*extra))
+
+    def test_the_front_strip_check_matches_the_3mf_build(self):
+        # the narrowest width the check allows builds without overlapping marks, one period less does not
+        for label in mi.LABELS:
+            n = round(vp.front_strip_too_narrow(1, 3., label) / 3)
+            self.assertIsNone(vp.front_strip_too_narrow(n, 3., label))
+            self.assertEqual(vp.front_strip_too_narrow(n - 1, 3., label), n * 3.)
+
+    def test_a_plate_larger_than_the_bed_is_refused_with_a_width_that_fits(self):
+        self.assertEqual(mi.bed_size(), (260., 260.))
+        self.assertEqual(self.refused('--width-mm', '100', top='tall'),
+                         'The plate would be 107 x 313 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 83 mm or less for this picture.')
+        # 83 mm (27 ribs, 81 mm wide and 243 mm tall) fits; 84 mm (28 ribs, 252 mm tall) does not
+        self.assertEqual(mi.plate_size(83, 1 / 3, 3., 1.), (89., 259.))
+        self.assertEqual(mi.plate_size(84, 1 / 3, 3., 1.), (92., 268.))
+        self.assertEqual(self.refused('--width-mm', '300', top='wide'),
+                         'The plate would be 308 x 91 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 254 mm or less for this picture.')
+        self.assertEqual(self.refused('--width-mm', '50', top='pole'), 'This picture is too tall for the bed at any width.')
+        self.assertEqual(self.refused('--width-mm', '100', '--row-mm', '.8', top='tall'),
+                         'The plate would be 107 x 312.8 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 83 mm or less for this picture.')
+        self.assertIsNone(mi.bed_problem(252, 4., 3., 1., (260, 260)))          # 260 x 79: exactly the bed's width
+        self.assertEqual((mi.mm(313.75), mi.mm(260.), mi.mm(.25), mi.mm(1.04)), ('313.8', '260', '0.3', '1'))
+
+    def test_a_run_into_the_same_folder_overwrites_the_kept_oracle_files(self):
+        first = self.run_plate('--keep-oracle-io')
+        again = self.run_plate('--keep-oracle-io')
+        self.assertEqual(first['panels'], again['panels'])
+        self.assertTrue((self.out / 'oracle-caps-request.json').exists())
+
+
 class SpoolTests(unittest.TestCase):
     """Any spool set: a hex and TD per channel."""
     OTHER = {'name': 'Other set', 'cyan': {'name': 'Cyan', 'hex': '#1090d0', 'td': 4.5},
@@ -298,6 +381,22 @@ class SpoolTests(unittest.TestCase):
         names = [m.getAttribute('value') for m in doc.getElementsByTagName('metadata') if m.getAttribute('key') == 'name']
         self.assertIn('OpticalShift Black & "Dark" <K>', names)
 
+    def test_characters_xml_cannot_hold_are_dropped_from_the_3mf(self):
+        import xml.dom.minidom as md
+        n = self.sp.check(dict(self.OTHER, cyan={'name': 'Blue\x0bTeal\x00', 'hex': '#1090d0', 'td': 4.5}))
+        self.assertEqual(n['cyan']['name'], 'Blue\x0bTeal\x00')
+        plan = dict(self.plan_with(n), title='Plate \x1b\ufffe\ud800one')
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'p.plan.json'
+            p.write_text(json.dumps(plan))
+            vp.write(p, Path(t) / 'p.3mf')
+            with zipfile.ZipFile(Path(t) / 'p.3mf') as z:
+                doc = md.parseString(z.read('Metadata/model_settings.config'))      # raises if malformed
+                md.parseString(z.read('3D/3dmodel.model'))
+        names = [m.getAttribute('value') for m in doc.getElementsByTagName('metadata') if m.getAttribute('key') == 'name']
+        self.assertIn('OpticalShift BlueTeal', names)
+        self.assertIn('Plate one', names)
+
 
 class StubSliceTests(unittest.TestCase):
     def test_slice_matches_and_a_swapped_core_is_caught(self):
@@ -321,6 +420,43 @@ class StubSliceTests(unittest.TestCase):
         self.assertEqual(report['wrong'], report['by_region']['wall tile White: rib']['WRONG tool'])
         self.assertEqual(report['wrong'], tg['n_rows'] * tg['n_ribs'] * 2 * plan['geometry']['rib_layers'])
 
+    def sliced(self, lines):
+        path = OUT / 'stub-sliced.3mf'
+        with zipfile.ZipFile(path, 'w') as z:
+            z.writestr('Metadata/plate_1.gcode', '\n'.join(lines) + '\n')
+        return path
+
+    def run_main(self, lines):
+        """view_plate_check.main on a stub slice: (exit code, report, stderr)."""
+        argv = [str(OUT / 'ViewTest.plan.json'), str(OUT / 'ViewTest.3mf'), '--sliced', str(self.sliced(lines))]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = view_plate_check.main(argv)
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_a_slice_missing_the_cap_tops_fails_although_the_plate_is_mostly_sampled(self):
+        plan = json.loads((OUT / 'ViewTest.plan.json').read_text())
+        layout = json.loads((OUT / 'ViewTest.layout.json').read_text())
+        code, report, err = self.run_main(stub_gcode(plan, layout))
+        self.assertEqual((code, err, report['wrong']), (0, '', 0))
+        top = plan['geometry']['floor_layers'] + plan['geometry']['rib_layers'] - 1
+        code, report, err = self.run_main(stub_gcode(plan, layout, skip=lambda region, k: k == top and
+                                                     region.endswith('rib cap')))
+        self.assertEqual(report['wrong'], 0)
+        self.assertGreater(report['sampled'], .95 * report['cell_layers'])     # the plate-wide rule alone passes it
+        self.assertEqual(code, 1)
+        for panel in ('1', '2', '3'):
+            self.assertIn(f'FAIL: panel {panel}: rib cap: ', err)
+        self.assertNotIn('rib wall', err)
+
+
+    def test_arcs_and_relative_moves_are_refused(self):
+        plan = json.loads((OUT / 'ViewTest.plan.json').read_text())
+        layout = json.loads((OUT / 'ViewTest.layout.json').read_text())
+        z = f";Z:{layout['base_mm'] + 13 * bp.STEP:.3f}"
+        for bad in ('G2 X10 Y0 I5 J0 E0.5', 'G3 X0 Y0 I-5 J0 E0.5', 'G91'):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                check(plan, layout, ['M83', z, 'T0', 'G1 X1 Y1', bad, 'G1 X3 Y1 E0.1'])
 
 if __name__ == '__main__':
     unittest.main()

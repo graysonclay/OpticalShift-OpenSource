@@ -158,13 +158,39 @@ def build(plan):
             plate.box(t, x0 + xs[c0], ya, xs[c1] - xs[c0], yb - ya, bp.BASE + k0 * bp.STEP, (k1 - k0) * bp.STEP)
         if kind == 'panel':
             plate.text(plan['panels'][i]['label'], x0 + 8, bp.MARGIN - 1)
+    front_marks(plate, pw)
+    return plate, nboxes, (pw, ph)
+
+
+def front_marks(plate, pw):
+    """The front strip's UP arrow (centred), L and R (at the corners); the panel labels are drawn per panel."""
     cx, ty = pw / 2, bp.MARGIN - 1
     plate.box(YELLOW, cx - .63, ty, 1.26, 4.2, bp.BASE, .24)
     for j, hw in enumerate((2.52, 1.68, .84)):
         plate.box(YELLOW, cx - hw / 2, ty + 4.2 + j * .42, hw, .42, bp.BASE, .24)
     plate.text('L', bp.MARGIN, ty)
     plate.text('R', pw - bp.MARGIN - 2.52, ty)
-    return plate, nboxes, (pw, ph)
+
+
+def marks_overlap(n_ribs, pitch, label):
+    """Whether a one-panel plate n_ribs periods wide has front-strip marks that collide."""
+    pw = 2 * bp.MARGIN + n_ribs * pitch
+    plate = bp.Plate(TOOLS)
+    plate.text(label, bp.MARGIN + 8, bp.MARGIN - 1)
+    front_marks(plate, pw)
+    return bool(bp.overlaps(plate))
+
+
+def front_strip_too_narrow(n_ribs, pitch, label):
+    """The narrowest one-panel relief (whole periods, mm) whose front-strip marks do not collide, or None when
+    n_ribs is wide enough (frontStripTooNarrow in app/src/opticalshift/plate.ts). Lets a planner refuse a width
+    before planning rather than at the 3MF build ("overlapping solid pairs")."""
+    if not marks_overlap(n_ribs, pitch, label):
+        return None
+    n = n_ribs + 1
+    while marks_overlap(n, pitch, label) and n < 1000:
+        n += 1
+    return n * pitch
 
 
 def write(plan_path, out, shell=SHELL):
