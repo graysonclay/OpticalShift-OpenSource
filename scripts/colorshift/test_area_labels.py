@@ -159,7 +159,7 @@ class Labelling(unittest.TestCase):
 
 
 class RepositoryFiles(unittest.TestCase):
-    def test_the_workflow_runs_from_main_on_a_schedule_with_a_narrow_token(self):
+    def test_the_job_runs_from_main_on_a_schedule_with_a_narrow_token(self):
         text = (ROOT / '.github/workflows/area-labels.yml').read_text(encoding='utf-8')
         triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertEqual(re.findall(r'^  (\w+):', triggers, flags=re.M), ['workflow_dispatch', 'schedule'])

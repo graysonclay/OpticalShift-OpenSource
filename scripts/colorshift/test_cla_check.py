@@ -189,7 +189,7 @@ class RepositoryFiles(unittest.TestCase):
     def workflow(self):
         return (ROOT / '.github/workflows/cla.yml').read_text(encoding='utf-8')
 
-    def test_the_workflow_runs_from_main_on_a_schedule_with_a_narrow_token(self):
+    def test_the_job_runs_from_main_on_a_schedule_with_a_narrow_token(self):
         text = self.workflow()
         triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertEqual(re.findall(r'^  (\w+):', triggers, flags=re.M), ['workflow_dispatch', 'schedule'])
