@@ -55,11 +55,11 @@ describe("bed size", () => {
 
   it("refuses a 1:10 picture at any width, quickly and without allocating its raster", () => {
     // At 100 mm the raster would be 990 x 9900 px per channel; the check runs before it.
-    const message = "The plate would be 107 x 1006 mm, larger than the 260 x 260 mm bed. This picture is too tall for the bed at any width.";
+    const message = "This picture is too tall for the bed at any width.";
     const t0 = performance.now();
     expect(plan(picture(10, 100), 100)).toThrowError(new PlanError(message));
     expect(performance.now() - t0, "ms").toBeLessThan(1000);
-    expect(bedProblem(40, 1 / 10)).toMatch(/too tall for the bed at any width\.$/);
+    expect(bedProblem(40, 1 / 10)).toBe(message);
   });
 
   it("checks a wide plate's width too", () => {
@@ -67,10 +67,23 @@ describe("bed size", () => {
     expect(bedProblem(256, 4)).toBe("The plate would be 263 x 80 mm, larger than the 260 x 260 mm bed. Use a width of 254 mm or less for this picture.");
   });
 
-  it("writes sizes with at most one decimal, rounding as Python does", () => {
+  it("says what make_image_plate.py says for the same picture (test_view_plate's bed cases)", () => {
+    expect(bedProblem(100, 1 / 3)).toBe("The plate would be 107 x 313 mm, larger than the 260 x 260 mm bed. Use a width of 83 mm or less for this picture.");
+    expect(plannedPlateSize(83, 1 / 3)).toEqual({ pw: 89, ph: 259 });
+    expect(plannedPlateSize(84, 1 / 3)).toEqual({ pw: 92, ph: 268 });
+    expect(bedProblem(300, 4)).toBe("The plate would be 308 x 91 mm, larger than the 260 x 260 mm bed. Use a width of 254 mm or less for this picture.");
+    expect(bedProblem(100, 1 / 3, { rowMm: 0.8 })).toBe(
+      "The plate would be 107 x 312.8 mm, larger than the 260 x 260 mm bed. Use a width of 83 mm or less for this picture."
+    );
+    expect(bedProblem(252, 4)).toBeNull();
+  });
+
+  it("writes sizes with at most one decimal, rounding half up as make_image_plate.mm does", () => {
     expect(formatMm(260)).toBe("260");
     expect(formatMm(52.5)).toBe("52.5");
     expect(formatMm(1006.04)).toBe("1006");
-    expect(formatMm(0.25)).toBe("0.2");
+    expect(formatMm(0.25)).toBe("0.3");
+    expect(formatMm(313.75)).toBe("313.8");
+    expect(formatMm(1.04)).toBe("1");
   });
 });

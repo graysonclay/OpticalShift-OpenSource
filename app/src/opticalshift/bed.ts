@@ -8,7 +8,6 @@
 import { PREP_GEOMETRY } from "./geometry";
 import { plateSize } from "./plate";
 import { PlanError } from "./planner";
-import { pyFixed } from "./pyfloat";
 import shellSettings from "./shell/kobraX5slotProjectSettings.json";
 import { targetGrid } from "./targets";
 
@@ -35,9 +34,12 @@ export function plannedPlateSize(widthMm: number, aspect: number, options: BedOp
   return plateSize(grid.nRibs, PREP_GEOMETRY.pitch, grid.nRows, options.rowMm ?? 1);
 }
 
-/** At most one decimal, without a trailing ".0" (260 -> "260", 52.5 -> "52.5"). */
+/**
+ * At most one decimal, without a trailing ".0" (260 -> "260", 52.5 -> "52.5"). toFixed rounds the exact value half
+ * up (0.25 -> "0.3"), as make_image_plate.mm does with Decimal and ROUND_HALF_UP, so both say the same size.
+ */
 export function formatMm(v: number): string {
-  const s = pyFixed(v, 1);
+  const s = v.toFixed(1);
   return s.endsWith(".0") ? s.slice(0, -2) : s;
 }
 
@@ -50,11 +52,14 @@ export function bedProblem(widthMm: number, aspect: number, options: BedOptions 
   };
   if (fits(widthMm)) return null;
   const { pw, ph } = plannedPlateSize(widthMm, aspect, options);
-  const head = `The plate would be ${formatMm(pw)} x ${formatMm(ph)} mm, larger than the ${formatMm(bx)} x ${formatMm(by)} mm bed.`;
   for (let w = Math.floor(widthMm); w >= MIN_WIDTH_MM; w -= 1) {
-    if (fits(w)) return `${head} Use a width of ${w} mm or less for this picture.`;
+    if (fits(w)) {
+      return `The plate would be ${formatMm(pw)} x ${formatMm(ph)} mm, larger than the ${formatMm(bx)} x ${formatMm(by)} mm bed. ` +
+        `Use a width of ${w} mm or less for this picture.`;
+    }
   }
-  return `${head} This picture is too tall for the bed at any width.`;
+  // make_image_plate.bed_problem says the same, word for word.
+  return "This picture is too tall for the bed at any width.";
 }
 
 /** Throws a PlanError with bedProblem's message when the plate would not fit the bed. */
