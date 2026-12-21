@@ -1,0 +1,37 @@
+name: Area labels
+# Adds "area: ..." labels to open pull requests from the files they change (.github/scripts/area_labels.py,
+# CONTRIBUTING.md). It only adds labels, never removes one, and never adds back a label someone removed.
+#
+# It runs on a schedule from main, never on a pull request event: the script is the one on main, it reads each
+# pull request's list of changed files through the GitHub API, and it never checks out or runs a pull request's
+# code. That is why this job may hold a token that can label pull requests.
+#
+# GitHub switches a schedule off after 60 days without activity in the repository, and says so by email. Turn it
+# back on in the Actions tab.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3,33 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: area-labels
+  cancel-in-progress: false
+jobs:
+  label:
+    # Not in forks, and only from main: a manual run started on another branch would run that branch's script
+    # with this job's token. GitHub-hosted runner only.
+    if: github.repository == 'graysonclay/OpticalShift-OpenSource' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Label open pull requests by area
+        run: python3 .github/scripts/area_labels.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

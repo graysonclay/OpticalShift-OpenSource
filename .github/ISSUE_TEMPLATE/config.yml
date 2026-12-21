@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Question or idea to talk over
+    url: https://github.com/graysonclay/OpticalShift-OpenSource/discussions
+    about: Ask questions and talk about prints in GitHub Discussions.
   - name: Security vulnerability
     url: https://github.com/graysonclay/OpticalShift-OpenSource/blob/main/SECURITY.md
-    about: Please report security issues privately by email or GitHub private vulnerability reporting. Do not open a public issue.
+    about: Report security issues privately by email or GitHub private vulnerability reporting. Do not open a public issue.

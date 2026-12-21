@@ -1,0 +1,51 @@
+name: Print report
+description: You printed a plate. Share photos of the real print so the simulations can be checked.
+labels: [print report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Photos of real prints are the evidence this project needs most: almost everything else here is [sim].
+        Strip location and camera data from your photos first (most phones can share without it). Everything you post here is public.
+  - type: input
+    id: plate
+    attributes:
+      label: Plate
+      description: The print guide or command you made it from.
+      placeholder: PRINT-VIEW-TEST.md, or make_image_plate.py OUT Cat --top cat.png --tilt dog.png
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or release
+      description: "`git rev-parse --short HEAD`, or the release tag such as v0.1.0."
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Printer, slicer and spools
+      description: Printer and nozzle, slicer and version, and each spool's brand, colour, hex and TD.
+    validations:
+      required: true
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos
+      description: Straight on, and tilted about 45° left and right across the ribs, in daylight or under one lamp. Drag images in here.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What you saw
+      description: Did the image change when tilted? Did the colours match the preview? Anything that failed to print?
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Checker output
+      description: Output of the plate's checker on your sliced file, if you ran it (for example scripts/colorshift/view_plate_check.py).
+      render: text

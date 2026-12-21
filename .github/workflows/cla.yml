@@ -1,0 +1,39 @@
+name: CLA
+# Sets the `cla` commit status on each open pull request (.github/scripts/cla_check.py, CLA.md, CONTRIBUTING.md):
+# success once every commit author and the person who opened it have commented "I agree to the CLA in CLA.md.",
+# pending while someone has not, failure for a commit whose author email is linked to no GitHub account.
+#
+# It runs on a schedule from main, never on a pull request event: the script is the one on main, it reads each
+# pull request through the GitHub API, and it never checks out or runs a pull request's code. Its token can only
+# read pull requests and set commit statuses.
+#
+# GitHub switches a schedule off after 60 days without activity in the repository, and says so by email. Turn it
+# back on in the Actions tab.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '28,58 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: cla
+  cancel-in-progress: false
+jobs:
+  cla-check:
+    # Not in forks, and only from main: a manual run started on another branch would run that branch's script
+    # with this job's token. GitHub-hosted runner only.
+    if: github.repository == 'graysonclay/OpticalShift-OpenSource' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set the cla status on open pull requests
+        run: python3 .github/scripts/cla_check.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
