@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -44,10 +45,28 @@ def load_models(path=MODELS):
     return [line for line in lines if line and not line.startswith('#')]
 
 
+# Characters that read as a dot between version numbers, besides '.'.
+DOTS = dict.fromkeys(map(ord, '\u00b7\u2022\u2024\u2027\u2219\u22c5\u30fb\uff61'), '.')
+
+
+def normalise(text):
+    """Text as the matcher reads it, so a name cannot hide behind Unicode look-alikes: compatibility forms folded
+    (full-width letters and digits, ligatures), accents and invisible format characters (zero-width space, soft
+    hyphen, word joiner) removed, any Unicode dash read as '-', any Unicode space as ' ' and dot-like characters
+    (middle dot, bullet, katakana middle dot) as '.'."""
+    out = []
+    for ch in unicodedata.normalize('NFKD', str(text)):
+        cat = unicodedata.category(ch)
+        if cat in ('Cf', 'Mn', 'Me'):
+            continue
+        out.append('-' if cat == 'Pd' else ' ' if cat == 'Zs' else ch)
+    return ''.join(out).translate(DOTS)
+
+
 def pattern(name):
     """A regex for one model name: its letter and digit runs in order, with any spaces or punctuation (or none)
-    between them, not inside a longer word or number. 'Grok 4.7' gives grok, 4, 7."""
-    parts = re.findall(r'[a-z]+|\d+', name.lower())
+    between them, not inside a longer word or number. 'Grok 4.7' gives grok, 4, 7. Match it against normalise(text)."""
+    parts = re.findall(r'[a-z]+|\d+', normalise(name).lower())
     if not parts:
         raise ValueError(f'not a model name: {name!r}')
     return re.compile(r'(?<![a-z0-9])' + r'[\s._\-/:]*'.join(parts) + r'(?![a-z0-9])(?!\.\d)', re.I)
@@ -65,11 +84,11 @@ def declared(body):
 
 def find(fields, models):
     """[(where, model)] for every blocked model named in fields, a {where: text} dict, in the list's order."""
-    hits = []
+    hits, fields = [], {where: normalise(text) for where, text in fields.items() if text}
     for model in models:
         rx = pattern(model)
         for where, text in fields.items():
-            if text and rx.search(text):
+            if rx.search(text):
                 hits.append((where, model))
                 break
     return hits
