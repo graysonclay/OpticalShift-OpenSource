@@ -202,11 +202,48 @@ def xml_attr(s):
     return escape(XML_INVALID.sub('', s), {'"': '&quot;'})
 
 
+# The prime tower. Saved at 15, 190 in the archived Kobra X slices (same tower settings), its first-layer brim covers
+# X 7.7 to 52.3, Y 182.7 to 227.8 with 2 filament changes in a layer and X 7.2 to 52.8, Y 183.0 to 242.5 with 3
+# [slicer]. Five filaments need at most 4 changes: about 15 mm deeper and 0.3 mm wider still, not yet seen in a slice.
+# Saved at 12, 190 that is X 3.9 to 50.1, Y 182.7 to 257.5. A plate stays right of TOWER_RIGHT or in front of
+# TOWER_FRONT, about 3 mm clear of it. bed.ts has the same numbers and the same rule.
+TOWER_AT = (12, 190)
+TOWER_RIGHT, TOWER_FRONT = 53., 179.5
+
+
+def bed_size(settings):
+    """(x, y) mm of the printable area in a slicer project's settings."""
+    pts = [tuple(float(v) for v in p.split('x')) for p in settings['printable_area']]
+    return (max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts))
+
+
+def place(pw, ph, bed):
+    """(x, y) of the plate's front left corner on the bed: centred when that clears the prime tower, else moved
+    right or forward, whichever is the shorter way; None when the plate and the tower do not both fit."""
+    bx, by = bed
+    if pw > bx or ph > by:
+        return None
+    ox, oy = bx / 2 - pw / 2, by / 2 - ph / 2
+    if ox >= TOWER_RIGHT or oy + ph <= TOWER_FRONT:
+        return ox, oy
+    moves = []
+    if TOWER_RIGHT + pw <= bx:
+        moves.append((TOWER_RIGHT - ox, TOWER_RIGHT, oy))
+    if ph <= TOWER_FRONT:
+        moves.append((oy + ph - TOWER_FRONT, ox, TOWER_FRONT - ph))
+    return min(moves, key=lambda m: m[0])[1:] if moves else None
+
+
 def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
     """One object per used tool in plate.parts (tool t prints from slot t + 1). A tool with no geometry gets no
     object; its slot stays in the project settings, unused. colours: slot hex colours for the slicer (default: the
-    shell's)."""
+    shell's). Returns the plate's corner on the bed (place)."""
     pw, ph = size
+    ps = json.loads((shell / 'Metadata/project_settings.config').read_text(encoding='utf-8'))
+    at = place(pw, ph, bed_size(ps))
+    if at is None:
+        raise ValueError(f'a {pw:g} x {ph:g} mm plate and the prime tower do not both fit the bed')
+    ox, oy = at
     title = xml_attr(title)
     names = {t: xml_attr(n) for t, n in names.items()}
     ns = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
@@ -229,7 +266,6 @@ def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
                    f'<metadata key="extruder" value="{ch + 1}"/></part>')
     sub = (f'<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" {ns}>'
            f'<metadata name="BambuStudio:3mfVersion">1</metadata><resources>{"".join(objs)}</resources><build/></model>')
-    ox, oy = 130 - pw / 2, 130 - ph / 2
     top = (f'<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" {ns}>'
            f'<metadata name="Application">BambuStudio-2.0.0.3</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>'
            f'<metadata name="Title">{title}</metadata><resources><object id="{assembly}" type="model"><components>{"".join(comp)}</components>'
@@ -240,11 +276,10 @@ def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
           f'<metadata key="filament_map_mode" value="Auto For Flush"/><metadata key="filament_maps" value="{" ".join(["1"] * len(plate.parts))}"/>'
           f'<model_instance><metadata key="object_id" value="{assembly}"/><metadata key="instance_id" value="0"/>'
           '<metadata key="identify_id" value="8"/></model_instance></plate><assemble></assemble></config>')
-    ps = json.loads((shell / 'Metadata/project_settings.config').read_text(encoding='utf-8'))
     ps.update({'initial_layer_print_height': '0.2', 'layer_height': '0.08', 'wall_generator': 'arachne', 'wall_loops': '2',
                'top_shell_layers': '4', 'bottom_shell_layers': '4', 'initial_layer_line_width': '0.42', 'seam_position': 'back',
                'enable_support': '0', 'outer_wall_speed': '35', 'inner_wall_speed': '60', 'gap_infill_speed': '30',
-               'wipe_tower_x': ['15'], 'wipe_tower_y': ['220']})
+               'wipe_tower_x': [str(TOWER_AT[0])], 'wipe_tower_y': [str(TOWER_AT[1])]})
     if colours:
         n = len(ps.get('filament_colour', colours))
         if len(colours) != n:

@@ -7,6 +7,7 @@
 // Zipped with fflate at deflate level 1 and a fixed 1980-01-01 mtime, so the same plan gives the same bytes. (The Python uses zlib level 6; only the compressed
 // bytes differ, every file inside is the same text.)
 import { strToU8, zipSync } from "fflate";
+import { placePlate, TOWER_AT } from "./bed";
 import { buildPlate, mesh, overlaps, type Plate } from "./plate";
 import type { PlanJson } from "./planner";
 import { pyFixed, pyJsonDumps, pyRepr } from "./pyfloat";
@@ -70,7 +71,9 @@ export function threeMfFiles(plate: Plate, size: [number, number], plan: PlanJso
   const sub =
     `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" ${ns}>` +
     `<metadata name="BambuStudio:3mfVersion">1</metadata><resources>${objs.join("")}</resources><build/></model>`;
-  const ox = 130 - pw / 2, oy = 130 - ph / 2;
+  const at = placePlate(pw, ph);
+  if (!at) throw new Error(`a ${pw} x ${ph} mm plate and the prime tower do not both fit the bed`);
+  const [ox, oy] = at;
   const top =
     `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" ${ns}>` +
     `<metadata name="Application">BambuStudio-2.0.0.3</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>` +
@@ -97,8 +100,8 @@ export function threeMfFiles(plate: Plate, size: [number, number], plan: PlanJso
     outer_wall_speed: "35",
     inner_wall_speed: "60",
     gap_infill_speed: "30",
-    wipe_tower_x: ["15"],
-    wipe_tower_y: ["220"]
+    wipe_tower_x: [String(TOWER_AT[0])],
+    wipe_tower_y: [String(TOWER_AT[1])]
   });
   // The shell already asks for solid infill (checked here, not changed).
   if (ps.sparse_infill_density !== SOLID_INFILL_DENSITY) throw new Error(`the shell's infill is ${String(ps.sparse_infill_density)}, not ${SOLID_INFILL_DENSITY}`);

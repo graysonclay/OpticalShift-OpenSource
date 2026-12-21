@@ -176,12 +176,23 @@ class ImagePlateTests(unittest.TestCase):
         _, free = mv.plan_wall(self.g, .84, self.opt, self.cap, self.cap_lin, target, target)
         self.assertLessEqual(free, cost + 1e-9)               # all 25 bead pairs can only do as well or better
 
-    def test_tilt_fit_stretches_lightness_into_reach(self):
+    def test_tilt_fit_squeezes_lightness_into_reach(self):
         grid = [['#000000', '#404040', '#808080', '#ffffff']] * 3
         out = mi.fit_tilt(grid, 40., 70., 'lightness')
         self.assertAlmostEqual(out[..., 0].min(), 41., places=6)
         self.assertAlmostEqual(out[..., 0].max(), 69., places=6)
         self.assertTrue(np.allclose(mi.fit_tilt(grid, 40., 70., 'none')[..., 0], [[0, 27.09, 53.59, 100]] * 3, atol=.05))
+
+    def test_tilt_fit_never_stretches_a_picture_that_already_fits(self):
+        fit = lambda *row: mi.fit_tilt([list(row)], 40., 78., 'lightness')[0, :, 0]                      # noqa: E731
+        self.assertTrue(np.allclose(fit(*['#ffffff'] * 4), 77))                 # a flat picture: white the lightest,
+        self.assertTrue(np.allclose(fit(*['#000000'] * 4), 41))                 # black the darkest wall
+        self.assertTrue(np.allclose(fit(*['#848484'] * 4), 55.1, atol=.1))      # and one the walls reach stays put
+        self.assertTrue(np.allclose(fit(*['#ffffff'] * 300, '#000000'), [77] * 300 + [41]))   # a mark under 1% shows
+        out = fit('#f5f5f5', '#f4f4f4')                                         # one step apart stays one step apart
+        self.assertTrue(77 >= out[0] > out[1] > 76.5)
+        reach = fit('#000000', '#808080', '#ffffff')                            # more contrast than the walls: squeezed
+        self.assertTrue(np.allclose(reach, [41, 41 + 36 * .53585, 77], atol=.01))
 
     def test_tilt_range_from_ends_aims_a_black_capped_wall_darker(self):
         # one row: black logo ground, two greys, white. Cap 0 is pure black (reaches L* 33), cap 1 the most common
@@ -189,7 +200,7 @@ class ImagePlateTests(unittest.TestCase):
         grid = [['#000000', '#404040', '#808080', '#ffffff']]
         reaches = {0: (33., 70.), 1: (41., 70.)}
         picked = [[0, 1, 1, 1]]
-        t = mi.tilt_position(grid)[1]
+        t = mi.tilt_position(grid)
         self.assertEqual(mi.ends_range([t, t], picked, reaches.get), (33., 70.))
         common = mi.fit_tilt(grid, *reaches[1], 'lightness')
         ends = mi.fit_tilt(grid, *mi.ends_range([t, t], picked, reaches.get), 'lightness')
@@ -298,7 +309,30 @@ class ImagePlateOptionTests(unittest.TestCase):
                          'The plate would be 107 x 312.8 mm, larger than the 260 x 260 mm bed. '
                          'Use a width of 83 mm or less for this picture.')
         self.assertIsNone(mi.bed_problem(252, 4., 3., 1., (260, 260)))          # 260 x 79: exactly the bed's width
+        # 218 x 226 mm fits the bed but not beside the prime tower; a square up to 206 x 214 mm does
+        self.assertEqual(mi.bed_problem(212, 1., 3., 1., (260, 260)),
+                         'The plate would be 218 x 226 mm, which leaves no room for the prime tower on the '
+                         '260 x 260 mm bed. Use a width of 200 mm or less for this picture.')
         self.assertEqual((mi.mm(313.75), mi.mm(260.), mi.mm(.25), mi.mm(1.04)), ('313.8', '260', '0.3', '1'))
+
+    def test_the_plate_and_the_prime_tower_never_overlap(self):
+        # the brim's outline in the archived slices' G-code (tower saved at 15, 190; 2 and 3 filament changes a layer),
+        # moved to where it is saved now and grown for a fourth change
+        dx, dy = bp.TOWER_AT[0] - 15, bp.TOWER_AT[1] - 190
+        tower = (7.15 - .3 + dx, 182.69 + dy, 52.85 + .3 + dx, 242.5 + 15 + dy)
+        self.assertTrue(min(tower) > 0 and max(tower) < 260)
+        for pw in range(20, 262, 3):
+            for ph in range(20, 262, 3):
+                at = bp.place(pw, ph, (260., 260.))
+                if at is None:
+                    self.assertTrue(pw > 207 and ph > 179.5 or max(pw, ph) > 260, (pw, ph))
+                    continue
+                x, y = at
+                self.assertTrue(x >= 0 and y >= 0 and x + pw <= 260 and y + ph <= 260, (pw, ph))
+                self.assertTrue(x > tower[2] + 2.5 or y + ph < tower[1] - 2.5, (pw, ph))
+        self.assertEqual(bp.place(107., 82., (260., 260.)), (76.5, 89.))        # the default plate stays centred
+        self.assertEqual(bp.place(173., 181., (260., 260.)), (53., 39.5))       # moved right: 9.5 mm, not 41 forward
+        self.assertEqual(bp.place(257., 140., (260., 260.)), (1.5, 39.5))       # moved forward
 
     def test_a_run_into_the_same_folder_overwrites_the_kept_oracle_files(self):
         first = self.run_plate('--keep-oracle-io')

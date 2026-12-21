@@ -8,7 +8,7 @@
 //   - walls: every rib layer is two 0.42 mm beads, searched so the 45-degree view lands nearest the tilt target
 //     (walls.ts). Same tilt: one filament across the rib per layer; split tilt: left and right beads planned for
 //     the left and right images.
-//   - the tilt image's lightness is stretched into what the walls reach (tiltFit "none" turns it off), by default
+//   - the tilt image's lightness is squeezed into what the walls reach, never stretched (tiltFit "none" turns it off), by default
 //     the reach of the most common cap of the top-image-only plan; tiltRangeFrom "ends" takes one range after the
 //     caps are chosen, from the caps over the tilt image's darkest and lightest cells (endsRange).
 //   - caps: "front" (default) keeps the top colour unless the cap would be lighter than capMaxL over a darker
@@ -127,19 +127,38 @@ export class PlanError extends Error {
   }
 }
 
-/** Labs per cell, and each cell's L* position 0..1 between the image's 1st and 99th percentile L*. */
-export function tiltPosition(grid: string[][]): { labs: Vec3[][]; t: number[][] } {
+/** Labs per cell, and the image's 1st and 99th percentile L*. */
+function tiltLabs(grid: string[][]): { labs: Vec3[][]; a: number; b: number } {
   const labs = grid.map((row) => row.map((h) => labV(toLin(h))));
   const ls = Float64Array.from(labs.flatMap((row) => row.map((l) => l[0]))).sort();
   const a = ls[Math.trunc(0.01 * ls.length)];
   const b = ls[Math.min(ls.length - 1, Math.trunc(0.99 * ls.length))];
-  return { labs, t: labs.map((row) => row.map((l) => Math.min(1, Math.max(0, (l[0] - a) / Math.max(b - a, 1e-6))))) };
+  return { labs, a, b };
 }
 
+/** L* position 0..1 between a and b. */
+const position = (l: number, a: number, b: number): number => Math.min(1, Math.max(0, (l - a) / Math.max(b - a, 1e-6)));
+
+/** Each cell's L* position 0..1 between the image's 1st and 99th percentile L*. */
+export function tiltPosition(grid: string[][]): number[][] {
+  const { labs, a, b } = tiltLabs(grid);
+  return labs.map((row) => row.map((l) => position(l[0], a, b)));
+}
+
+/**
+ * Target Labs per cell (make_image_plate.fit_tilt). "lightness" squeezes the image's 1st-99th percentile L* into
+ * [lo + 1, hi - 1]. An image whose range is already narrower than that is never stretched: it keeps its own contrast
+ * and moves only as far as it must, so a white tilt image is aimed at the lightest wall and a black one at the darkest.
+ */
 export function fitTilt(grid: string[][], lo: number, hi: number, mode: "lightness" | "none"): Vec3[][] {
-  if (mode === "none") return grid.map((row) => row.map((h) => labV(toLin(h))));
-  const { labs, t } = tiltPosition(grid);
-  return labs.map((row, r) => row.map((l, p) => [lo + 1 + t[r][p] * (hi - lo - 2), l[1], l[2]] as Vec3));
+  const { labs, a, b } = tiltLabs(grid);
+  if (mode === "none") return labs;
+  const move = Math.max(lo + 1 - a, Math.min(hi - 1 - b, 0));
+  const fit =
+    b - a >= hi - lo - 2
+      ? (l: number) => lo + 1 + position(l, a, b) * (hi - lo - 2)
+      : (l: number) => Math.min(hi - 1, Math.max(lo + 1, l + move));
+  return labs.map((row) => row.map((l) => [fit(l[0]), l[1], l[2]] as Vec3));
 }
 
 /**
@@ -452,7 +471,7 @@ export function planFromTargets(prep: Prepared, oracleFn: Oracle, spoolsIn: unkn
       if (!v) reachOfCap.set(ci, (v = reach(g, ribW, opt, stacks[ci], lins[ci], allowed)));
       return v;
     };
-    [lo, hi] = endsRange([tiltPosition(T.tilt_left).t, tiltPosition(T.tilt_right).t], picks.map((row) => row.map(([, ci]) => ci)), reachOf);
+    [lo, hi] = endsRange([tiltPosition(T.tilt_left), tiltPosition(T.tilt_right)], picks.map((row) => row.map(([, ci]) => ci)), reachOf);
     fitted = { left: fitTilt(T.tilt_left, lo, hi, tiltFitMode), right: fitTilt(T.tilt_right, lo, hi, tiltFitMode) };
     progress(`tilt range from ends: L* ${lo.toFixed(1)}-${hi.toFixed(1)}`);
   }

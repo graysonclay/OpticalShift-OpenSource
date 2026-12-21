@@ -3,7 +3,7 @@
 // data match the Python tree's.
 import { describe, expect, it } from "vitest";
 import { frontStripTooNarrow, buildPlate, Plate } from "../opticalshift/plate";
-import { planFromTargets, PlanError } from "../opticalshift/planner";
+import { fitTilt, planFromTargets, PlanError } from "../opticalshift/planner";
 import { npMean, npPairwiseSum, npPercentile, pyFixed, pyFloorDiv, pyJsonDumps, pyMod, pyRepr, pyRound, roundHalfEven } from "../opticalshift/pyfloat";
 import shellSettings from "../opticalshift/shell/kobraX5slotProjectSettings.json";
 import { checkSpools, EXAMPLE_SPOOLS, formatG, spoolLabels, SpoolSetError } from "../opticalshift/spools";
@@ -135,5 +135,30 @@ describe("plate checks", () => {
     );
     expect(() => planFromTargets(t, oracle, P, { label: "7" })).toThrow(/label must be one of 1 2 3 4/);
     expect(oracle.requests).toHaveLength(0);
+  });
+});
+
+describe("tilt lightness fit (test_view_plate's cases)", () => {
+  const fit = (...row: string[]) => fitTilt([row], 40, 78, "lightness")[0].map((lab) => lab[0]);
+  const flat = (hex: string, n = 4): string[] => Array(n).fill(hex);
+
+  it("never stretches a picture that already fits the walls' range", () => {
+    for (const l of fit(...flat("#ffffff"))) expect(l).toBeCloseTo(77, 6);
+    for (const l of fit(...flat("#000000"))) expect(l).toBeCloseTo(41, 6);
+    for (const l of fit(...flat("#848484"))) expect(l).toBeCloseTo(55.1, 1);
+    const marked = fit(...flat("#ffffff", 300), "#000000");
+    expect(marked[0]).toBeCloseTo(77, 6);
+    expect(marked[300]).toBeCloseTo(41, 6);
+    const [light, dark] = fit("#f5f5f5", "#f4f4f4");
+    expect(light).toBeLessThanOrEqual(77);
+    expect(light).toBeGreaterThan(dark);
+    expect(dark).toBeGreaterThan(76.5);
+  });
+
+  it("squeezes a picture with more contrast than the walls reach", () => {
+    const [black, grey, white] = fit("#000000", "#808080", "#ffffff");
+    expect(black).toBeCloseTo(41, 6);
+    expect(grey).toBeCloseTo(41 + 36 * 0.53585, 2);
+    expect(white).toBeCloseTo(77, 6);
   });
 });
