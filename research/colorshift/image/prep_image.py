@@ -43,10 +43,22 @@ def to_hex(lin):
     return f'#{r:02x}{g:02x}{b:02x}'
 
 
+HIGH_BIT = {'I;16': 65535, 'I;16B': 65535, 'I;16L': 65535, 'I': 65535, 'F': 1.}   # mode: value of full white
+
+
 def load(path, background=(255, 255, 255)):
-    """EXIF-oriented RGB; transparent pixels are composited over `background`."""
-    im = ImageOps.exif_transpose(Image.open(path))
-    if im.mode in ('RGBA', 'LA', 'P'):
+    """EXIF-oriented RGB; transparent pixels are composited over `background` (see to_rgb)."""
+    return to_rgb(ImageOps.exif_transpose(Image.open(path)), background)
+
+
+def to_rgb(im, background=(255, 255, 255)):
+    """RGB with transparent pixels (RGBA, LA, P, PA) composited over `background`.
+    High-bit-depth grey (a 16-bit PNG opens as I;16; I and F also occur) is scaled to 8 bits, not clipped: the
+    integer modes run 0..65535 and F 0..1, so mid grey stays mid grey."""
+    if im.mode in HIGH_BIT:
+        v = np.asarray(im, dtype=np.float64) * (255 / HIGH_BIT[im.mode])
+        im = Image.fromarray(np.clip(np.rint(np.nan_to_num(v)), 0, 255).astype(np.uint8))
+    if im.mode in ('RGBA', 'LA', 'P', 'PA'):
         im = im.convert('RGBA')
         flat = Image.new('RGBA', im.size, background + (255,))
         im = Image.alpha_composite(flat, im)
@@ -98,6 +110,8 @@ def prepare(top, tilt, tilt_right=None, width_mm=100., height_mm=None, row_mm=1.
     """`geometry` overrides GEOMETRY (pitch, rib, rib_layers ...), e.g. for a spacing sweep."""
     g = dict(GEOMETRY, **geometry, row_mm=row_mm, floor_cells=floor_cells)
     g['n_ribs'] = int(width_mm // g['pitch'])
+    if g['n_ribs'] < 1:
+        raise ValueError(f"width {width_mm} mm is narrower than one {g['pitch']} mm rib period")
     width = g['n_ribs'] * g['pitch']
     aspect_src = top.size[0] / top.size[1]
     if height_mm is None:

@@ -46,6 +46,32 @@ def widths_at_midline(path, layout, shapes):
     return result
 
 
+def sliced_report(sliced,layout,shapes):
+    """The --sliced check on its own: slice metrics, the central portion of every layer of each tooth
+    (rectangular.check_layers), and each tooth's deposited width against its shape, layer by layer. Returns
+    (report entries, {tile: width entries}); raises ValueError when the slice does not match."""
+    report={'slice':sliced_metrics(sliced,layout),'slice_sha256':sha(sliced)}
+    # Central portion present in every layer of each tooth.
+    check_layers(sliced,layout,[(s.pitch,min(s.width(k) for k in range(s.layers+1)),s.layers) for s in shapes])
+    widths=widths_at_midline(sliced,layout,shapes)
+    tiles={}
+    for i,s in enumerate(shapes):
+        name=f'T{i}'
+        errors=[]
+        for tooth in range(round(24/s.pitch)):
+            for k in range(s.layers+3):
+                tracks=widths.get((i,tooth,k),[])
+                if not tracks:
+                    raise ValueError(f'{name} rib {tooth} layer {k}: no midline track')
+                actual=max(t[1] for t in tracks)-min(t[0] for t in tracks)
+                errors.append(abs(actual-(s.width(k)+s.width(k+1))/2))
+        tiles[name]={'max_width_error_mm':round(max(errors),4),
+                     'p95_width_error_mm':round(float(np.percentile(errors,95)),4)}
+        if max(errors)>.12:
+            raise ValueError(f'{name} track envelope error {max(errors):.3f} mm')
+    return report,tiles
+
+
 def evaluate(model,sliced):
     layout=json.loads(model.with_suffix('.layout.json').read_text())
     meshes=read_meshes(model)
@@ -53,11 +79,8 @@ def evaluate(model,sliced):
     shapes=finalists(search())
     report={'model_sha256':sha(model),'physical':'NOT_RUN','tiles':{}}
     if sliced:
-        report['slice']=sliced_metrics(sliced,layout)
-        report['slice_sha256']=sha(sliced)
-        # Central portion present in every layer of each tooth.
-        check_layers(sliced,layout,[(s.pitch,min(s.width(k) for k in range(s.layers+1)),s.layers) for s in shapes])
-        widths=widths_at_midline(sliced,layout,shapes)
+        entries,slice_tiles=sliced_report(sliced,layout,shapes)
+        report.update(entries)
     for i,s in enumerate(shapes):
         name=f'T{i}'
         tx,ty=layout['tiles'][name]
@@ -86,18 +109,7 @@ def evaluate(model,sliced):
                 values = [trial.shares([angle])[0] for trial in trials]
                 entry['sensitivity_min_max'][angle] = [min(values),max(values)]
         if sliced:
-            errors=[]
-            for tooth in range(round(24/s.pitch)):
-                for k in range(s.layers+3):
-                    tracks=widths.get((i,tooth,k),[])
-                    if not tracks:
-                        raise ValueError(f'{name} rib {tooth} layer {k}: no midline track')
-                    actual=max(t[1] for t in tracks)-min(t[0] for t in tracks)
-                    errors.append(abs(actual-(s.width(k)+s.width(k+1))/2))
-            entry['max_width_error_mm']=round(max(errors),4)
-            entry['p95_width_error_mm']=round(float(np.percentile(errors,95)),4)
-            if max(errors)>.12:
-                raise ValueError(f'{name} track envelope error {max(errors):.3f} mm')
+            entry.update(slice_tiles[name])
         report['tiles'][name]=entry
     return report
 

@@ -8,7 +8,7 @@
 // through prep_image's float32 linear table, and is resized with Pillow's BOX filter (Resample.c: precompute_coeffs,
 // a horizontal pass then a vertical pass, double accumulation, float32 storage). Inputs are decoded RGBA pixels
 // (already EXIF-oriented and without colour management: in a browser use createImageBitmap with
-// imageOrientation "from-image" and colorSpaceConversion "none"); transparent pixels are composited over white
+// imageOrientation "from-image", colorSpaceConversion "none" and premultiplyAlpha "none"); transparent pixels are composited over white
 // with Pillow's alpha_composite integer formula.
 import { toHex } from "./color";
 import { PREP_GEOMETRY } from "./geometry";
@@ -239,19 +239,35 @@ function columns(g: TargetGeometry): Column[] {
 
 export type PrepareOptions = { widthMm?: number; heightMm?: number; rowMm?: number; floorCells?: number };
 
+export type TargetGrid = { nRibs: number; nRows: number; widthMm: number; heightMm: number };
+
+/**
+ * The relief's ribs and rows for a print width and the front picture's aspect (width / height), as prepare()
+ * sets them: whole rib periods across, and the height from the picture (or options.heightMm) in whole rows.
+ * Cheap: no pixels are read, so a plate's size can be checked before any raster is allocated.
+ */
+export function targetGrid(widthMm: number, aspectSrc: number, options: { heightMm?: number; rowMm?: number } = {}): TargetGrid {
+  const pitch = PREP_GEOMETRY.pitch;
+  const rowMm = options.rowMm ?? 1;
+  const nRibs = Math.trunc(pyFloorDiv(widthMm, pitch));
+  const width = nRibs * pitch;
+  const heightMm = options.heightMm ?? width / aspectSrc;
+  const nRows = Math.max(1, Math.trunc(roundHalfEven(heightMm / rowMm)));
+  return { nRibs, nRows, widthMm: width, heightMm: nRows * rowMm };
+}
+
 /** Per-cell targets for the top and tilt pictures (prep_image.prepare with prep_image.load's compositing). */
 export function prepare(top: RgbaImage, tilt: RgbaImage, tiltRight?: RgbaImage | null, options: PrepareOptions = {}): Prepared {
   const widthMm = options.widthMm ?? 100;
   const rowMm = options.rowMm ?? 1;
   const floorCells = options.floorCells ?? 3;
   const g = { ...PREP_GEOMETRY, row_mm: rowMm, floor_cells: floorCells } as TargetGeometry;
-  g.n_ribs = Math.trunc(pyFloorDiv(widthMm, g.pitch));
+  const grid = targetGrid(widthMm, top.width / top.height, options);
+  g.n_ribs = grid.nRibs;
   if (g.n_ribs < 1) throw new RangeError(`width ${widthMm} mm is narrower than one ${g.pitch} mm rib period`);
-  const width = g.n_ribs * g.pitch;
-  const aspectSrc = top.width / top.height;
-  const heightMm = options.heightMm ?? width / aspectSrc;
-  g.n_rows = Math.max(1, Math.trunc(roundHalfEven(heightMm / rowMm)));
-  const height = g.n_rows * rowMm;
+  const width = grid.widthMm;
+  g.n_rows = grid.nRows;
+  const height = grid.heightMm;
   g.width_mm = width;
   g.height_mm = height;
   g.sides = tiltRight ? 2 : 1;

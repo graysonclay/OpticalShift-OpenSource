@@ -1,8 +1,21 @@
 // The OpticalShift planner in a worker: planning (seconds for a split tilt) and writing the 3MF stay off the UI thread.
-import { planOpticalShift, writeOpticalShift3mf, type OpticalShiftPlan, type OpticalShiftResult, type RgbaImage } from "../opticalshift";
+import { planOpticalShift, writeOpticalShift3mf, type OpticalShiftPlan, type OpticalShiftResult } from "../opticalshift";
+import { PictureStore, type PlannerPicture } from "./pictureStore";
+
+export type { PlannerPicture };
 
 export type PlannerWorkerRequest =
-  | { type: "plan"; id: number; front: RgbaImage; tilt: RgbaImage; tiltRight: RgbaImage | null; spools: unknown; widthMm: number }
+  | {
+      type: "plan";
+      id: number;
+      front: PlannerPicture;
+      tilt: PlannerPicture;
+      tiltRight: PlannerPicture | null;
+      /** The picture keys to keep after this plan; every other kept picture is dropped. */
+      keep: number[];
+      spools: unknown;
+      widthMm: number;
+    }
   | { type: "write"; id: number; plan: OpticalShiftPlan };
 
 export type PlannerWorkerReply =
@@ -11,16 +24,21 @@ export type PlannerWorkerReply =
   | { type: "written"; id: number; bytes: Uint8Array }
   | { type: "error"; id: number; message: string };
 
+const store = new PictureStore();
 const post = (reply: PlannerWorkerReply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
 self.onmessage = (event: MessageEvent<PlannerWorkerRequest>) => {
   const request = event.data;
   try {
     if (request.type === "plan") {
+      const front = store.resolve(request.front);
+      const tilt = store.resolve(request.tilt);
+      const tiltRight = request.tiltRight ? store.resolve(request.tiltRight) : null;
+      store.keepOnly(request.keep);
       const result = planOpticalShift({
-        front: request.front,
-        tilt: request.tilt,
-        tiltRight: request.tiltRight,
+        front,
+        tilt,
+        tiltRight,
         spools: request.spools,
         widthMm: request.widthMm,
         options: { onProgress: (message) => post({ type: "progress", id: request.id, message }) }

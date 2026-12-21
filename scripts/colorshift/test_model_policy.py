@@ -79,6 +79,25 @@ class Matching(unittest.TestCase):
                 self.assertIsNone(mp.pattern('Grok 4.7').search(text))
         self.assertRaises(ValueError, mp.pattern, '---')
 
+    def test_unicode_look_alikes_still_match(self):
+        for text in ('Grok\u20114.7',            # non-breaking hyphen
+                     'Grok\u20134.7',            # en dash
+                     'Grok\u2014 4.7',           # em dash
+                     'Gro\u200bk 4.7',           # zero-width space inside the name
+                     'G\u00adrok\u2060 4.7',     # soft hyphen, word joiner
+                     'GROK\uff14.\uff17',        # full-width digits
+                     '\uff27\uff32\uff2f\uff2b\u3000\uff14\uff0e\uff17',   # all full width, ideographic space
+                     'Grok\u00a04\u00b77',        # no-break space, middle dot
+                     'Gro\u0301k 4.7'):          # a combining accent
+            with self.subTest(text=text):
+                self.assertEqual(mp.find({'the title': text}, MODELS), [('the title', 'Grok 4.7')])
+        self.assertEqual(mp.find({'the title': 'GPT\u20116\u200b Luna'}, MODELS), [('the title', 'GPT-6 Luna')])
+
+    def test_unicode_does_not_widen_what_matches(self):
+        for text in ('Grok 4\uff0c 7 ribs', 'Grok 4\u00b77\u00b71', 'Grok \uff11\uff14.7', 'Groks\u2011 4.7'):
+            with self.subTest(text=text):
+                self.assertEqual(mp.find({'the title': text}, MODELS), [])
+
     def test_words_after_the_name_still_match(self):
         self.assertTrue(mp.pattern('Grok 4.7').search('Written with Grok 4.7 Fast in X.'))
         self.assertTrue(mp.pattern('GPT-6 Luna').search('gpt-6-luna-pro'))

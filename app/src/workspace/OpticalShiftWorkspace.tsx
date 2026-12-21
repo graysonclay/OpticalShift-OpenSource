@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, Download, Layers, SlidersHorizontal, Upload } from "lucide-react";
 import { downloadBlob } from "./download";
 import { HexColorInput } from "./HexColorInput";
+import { canExport, parseDecimalInRange, tdFieldError, WIDTH_RANGE, widthFieldError } from "./fields";
 import { decodeImageFile, imageAcceptList } from "./imageInput";
 import {
   DEFAULT_SPOOLS,
@@ -9,6 +10,7 @@ import {
   SPOOL_CHANNELS,
   TD_RANGE,
   opticalShiftPlanner,
+  previewAspect,
   spoolSetProblem,
   type OpticalShiftPlan,
   type SpoolChannel,
@@ -26,12 +28,14 @@ const PICTURE_SLOTS: { slot: PictureSlot; title: string; hint: string }[] = [
   { slot: "tiltRight", title: "Right picture (optional)", hint: "A different picture from the right side" }
 ];
 
-const WIDTH_RANGE = { min: 40, max: 250 } as const;
 const MAX_TILT = 60;
 
-// The planner reads pixel values as stored, like the Python planner: EXIF-rotated, no colour management
-// (src/opticalshift/index.ts).
-const decodeAsStored = (file: File) => createImageBitmap(file, { imageOrientation: "from-image", colorSpaceConversion: "none" });
+// The planner reads pixel values as stored, like the Python planner: EXIF-rotated, no colour management, alpha not
+// premultiplied (src/opticalshift/targets.ts composites transparent pixels over white as Pillow does). The 2D canvas
+// below may still store pixels premultiplied, so a semi-transparent pixel can come back a code value or so away from
+// what Pillow reads; opaque pixels are exact.
+const decodeAsStored = (file: File) =>
+  createImageBitmap(file, { imageOrientation: "from-image", colorSpaceConversion: "none", premultiplyAlpha: "none" });
 
 async function readPicture(file: File): Promise<Picture> {
   const decoded = await decodeImageFile(file, decodeAsStored);
@@ -74,10 +78,13 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
   const [angle, setAngle] = useState(0);
   const [side, setSide] = useState<ViewSide>("left");
   const [plan, setPlan] = useState<OpticalShiftPlan | null>(null);
+  // The inputs (planKey) the shown plan was made from: Export is offered only while they are the current ones.
+  const [planInputs, setPlanInputs] = useState<unknown>(null);
   const [planning, setPlanning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const inputRefs = useRef<Partial<Record<PictureSlot, HTMLInputElement | null>>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -90,17 +97,30 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
   useEffect(() => {
     if (!planner || !ready || !pictures.front || !pictures.tilt) {
       setPlan(null);
+      setPlanInputs(null);
       return;
     }
     let cancelled = false;
+    const inputs = planKey;
     const timer = window.setTimeout(() => {
       setPlanning(true);
       setPlanError(null);
+      setExportError(null);
       setProgress(null);
       planner
         .plan({ front: pictures.front!.data, tilt: pictures.tilt!.data, tiltRight: pictures.tiltRight?.data, spools, widthMm }, (message) => { if (!cancelled) setProgress(message); })
-        .then((result) => { if (!cancelled) setPlan(result); })
-        .catch((cause: unknown) => { if (!cancelled) setPlanError(cause instanceof Error ? cause.message : String(cause)); })
+        .then((result) => {
+          if (cancelled) return;
+          setPlan(result);
+          setPlanInputs(inputs);
+        })
+        .catch((cause: unknown) => {
+          if (cancelled) return;
+          // The last plan no longer matches the inputs: drop it, so neither the view nor Export shows it.
+          setPlan(null);
+          setPlanInputs(null);
+          setPlanError(cause instanceof Error ? cause.message : String(cause));
+        })
         .finally(() => { if (!cancelled) setPlanning(false); });
     }, 500);
     return () => {
@@ -116,7 +136,7 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage || !planner || !plan) return;
-    const ratio = plan.stats.heightMm / plan.stats.widthMm;
+    const ratio = previewAspect(plan);
     const width = Math.max(1, Math.floor(Math.min(stage.clientWidth, stage.clientHeight / ratio)));
     const height = Math.max(1, Math.floor(width * ratio));
     const image = planner.render(plan, angle, side, width, height);
@@ -149,27 +169,48 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
       return { ...current, name: matches && current.name === DEFAULT_SPOOLS.name ? current.name : "Custom set", [channel]: next };
     });
 
+  // A field keeps what was typed; only text the planner accepts is committed. Anything else shows an error and goes
+  // back to the committed value when the field is left.
   const commitTd = (channel: SpoolChannel, raw: string) => {
     setTdDrafts((current) => ({ ...current, [channel]: raw }));
-    const value = Number(raw.replace(",", "."));
-    if (raw.trim() !== "" && Number.isFinite(value)) setSpool(channel, { td: value });
+    const value = parseDecimalInRange(raw, TD_RANGE.min, TD_RANGE.max);
+    if (value !== null) setSpool(channel, { td: value });
+  };
+  const revertTd = (channel: SpoolChannel) => {
+    if (tdFieldError(tdDrafts[channel], TD_RANGE)) setTdDrafts((current) => ({ ...current, [channel]: String(spools[channel].td) }));
   };
 
   const commitWidth = (raw: string) => {
     setWidthDraft(raw);
-    const value = Number(raw.replace(",", "."));
-    if (Number.isFinite(value) && value >= WIDTH_RANGE.min && value <= WIDTH_RANGE.max) setWidthMm(value);
+    const value = parseDecimalInRange(raw, WIDTH_RANGE.min, WIDTH_RANGE.max);
+    if (value !== null) setWidthMm(value);
+  };
+  const revertWidth = () => {
+    if (widthFieldError(widthDraft)) setWidthDraft(String(widthMm));
   };
 
+  const widthError = widthFieldError(widthDraft);
+  const tdErrors = Object.fromEntries(SPOOL_CHANNELS.map((channel) => [channel, tdFieldError(tdDrafts[channel], TD_RANGE)])) as Record<SpoolChannel, string | null>;
+  const exportable = canExport({
+    hasPlan: Boolean(plan),
+    planInputs,
+    currentInputs: planKey,
+    planning,
+    planError,
+    exporting,
+    connected: Boolean(planner),
+    fieldErrors: Boolean(widthError) || SPOOL_CHANNELS.some((channel) => tdErrors[channel])
+  });
+
   const exportPlan = async () => {
-    if (!planner || !plan) return;
+    if (!planner || !plan || !exportable) return;
     setExporting(true);
-    setPlanError(null);
+    setExportError(null);
     try {
       const bytes = await planner.write3mf(plan);
       downloadBlob(new Blob([new Uint8Array(bytes)], { type: "model/3mf" }), `${exportStem(pictures.front)}.3mf`);
     } catch (cause) {
-      setPlanError(cause instanceof Error ? cause.message : String(cause));
+      setExportError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setExporting(false);
     }
@@ -237,17 +278,30 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
                   inputMode="decimal"
                   value={tdDrafts[channel]}
                   onChange={(event) => commitTd(channel, event.target.value)}
+                  onBlur={() => revertTd(channel)}
                   aria-label={`${spools[channel].name} TD`}
+                  aria-invalid={tdErrors[channel] ? true : undefined}
+                  aria-describedby={tdErrors[channel] ? `os-td-error-${channel}` : undefined}
                   title={`Transmission distance, ${TD_RANGE.min} to ${TD_RANGE.max}`}
                 />
               </label>
+              {tdErrors[channel] ? <small id={`os-td-error-${channel}`} className="os-field-error" role="alert">{tdErrors[channel]}</small> : null}
             </div>
           ))}
         </div>
 
         <label className="os-width">
           <span className="label-row">Width (mm)</span>
-          <input inputMode="decimal" value={widthDraft} onChange={(event) => commitWidth(event.target.value)} aria-label="Print width in millimetres" />
+          <input
+            inputMode="decimal"
+            value={widthDraft}
+            onChange={(event) => commitWidth(event.target.value)}
+            onBlur={revertWidth}
+            aria-label="Print width in millimetres"
+            aria-invalid={widthError ? true : undefined}
+            aria-describedby={widthError ? "os-width-error" : undefined}
+          />
+          {widthError ? <small id="os-width-error" className="os-field-error" role="alert">{widthError}</small> : null}
           <small>{WIDTH_RANGE.min}–{WIDTH_RANGE.max} mm. The height follows the front picture.</small>
         </label>
       </aside>
@@ -291,9 +345,10 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
         {plan?.warnings.length ? (
           <ul className="os-warnings">{plan.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
         ) : null}
-        <button className="primary os-export" onClick={() => void exportPlan()} disabled={!plan || planning || exporting || !planner}>
+        <button className="primary os-export" onClick={() => void exportPlan()} disabled={!exportable}>
           <Download size={16} />{exporting ? "Writing 3MF…" : "Export 3MF"}
         </button>
+        {exportError ? <p className="error-line" role="alert">{exportError}</p> : null}
       </aside>
     </section>
   );
