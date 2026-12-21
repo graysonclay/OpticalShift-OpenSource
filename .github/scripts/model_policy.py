@@ -11,6 +11,9 @@ It can only see what a pull request says about itself. It reads, for each open p
 It does not read comments or the changed files, and it never checks out or runs a pull request's code. A pull
 request written with a blocked model that does not say so anywhere is not caught: that is for review.
 
+A pull request that names a blocked model is labelled "blocked-model" and closed, with no comment. One that names
+none is left exactly as it is. A name on the list after a ! is accepted even though a blocked name starts it.
+
 Not closed: pull requests opened by the repository owner, and pull requests carrying the label
 "model-policy-reviewed" (the maintainer adds it to keep a wrongly closed pull request open).
 
@@ -33,16 +36,23 @@ HERE = Path(__file__).resolve().parent
 MODELS = HERE.parent / 'blocked-models.txt'
 REVIEWED = 'model-policy-reviewed'          # label: the maintainer has looked, leave this pull request alone
 CLOSED = 'blocked-model'                    # label put on a pull request this closes
-MARKER = '<!-- model-policy -->'            # in the closing comment, so it is never posted twice
-BOT = 'github-actions[bot]'                 # who the scheduled job comments as
 API = 'https://api.github.com'
 MAX_COMMIT_PAGES = 3                        # 100 commits a page; GitHub stops at 250 for a pull request
 
 
-def load_models(path=MODELS):
-    """The model names in the list: non-empty lines that are not comments."""
+def names(path=MODELS):
     lines = (line.strip() for line in Path(path).read_text(encoding='utf-8').splitlines())
     return [line for line in lines if line and not line.startswith('#')]
+
+
+def load_models(path=MODELS):
+    """The blocked model names in the list: non-empty lines that are not comments and do not start with !."""
+    return [line for line in names(path) if not line.startswith('!')]
+
+
+def load_allowed(path=MODELS):
+    """The accepted names, from the lines starting with !: 'Muse Wonder Full' where 'Muse Wonder' is blocked."""
+    return [line[1:].strip() for line in names(path) if line.startswith('!')]
 
 
 # Characters that read as a dot between version numbers, besides '.'.
@@ -82,9 +92,14 @@ def declared(body):
     return re.sub(r'<!--.*?-->', '', BOT_BLOCK.sub('', body or ''), flags=re.S)
 
 
-def find(fields, models):
-    """[(where, model)] for every blocked model named in fields, a {where: text} dict, in the list's order."""
-    hits, fields = [], {where: normalise(text) for where, text in fields.items() if text}
+def find(fields, models, allowed=()):
+    """[(where, model)] for every blocked model named in fields, a {where: text} dict, in the list's order. Where an
+    accepted name is written, it is taken out first, so the blocked name it starts with is not seen there."""
+    fields = {where: normalise(text) for where, text in fields.items() if text}
+    for name in allowed:
+        rx = pattern(name)
+        fields = {where: rx.sub(' ', text) for where, text in fields.items()}
+    hits = []
     for model in models:
         rx = pattern(model)
         for where, text in fields.items():
@@ -124,30 +139,18 @@ def same(a, b):
         (a.get('head') or {}).get('sha') == (b.get('head') or {}).get('sha')
 
 
-def close(pr, hits, repo, token):
-    """Comment, label, close; True when it closed. Every step can be repeated after a failure.
+def close(pr, repo, token):
+    """Label, then close, and nothing else: no comment. True when it closed. Both steps can be repeated after a failure.
 
     The pull request is read again first: if it was closed, exempted or edited since the run listed it, it is left
-    for the next run to judge afresh. The comment is posted only if this job's comment is not there already."""
+    for the next run to judge afresh."""
     n = pr['number']
     now = call('GET', f'{API}/repos/{repo}/pulls/{n}', token)
     if now.get('state') != 'open' or exempt(now) or not same(pr, now):
         return False
-    said = any(MARKER in (c.get('body') or '') and ((c.get('user') or {}).get('login') == BOT or c.get('author_association') == 'OWNER')
-               for c in pages(f'{API}/repos/{repo}/issues/{n}/comments', token, 5))
-    if not said:
-        call('POST', f'{API}/repos/{repo}/issues/{n}/comments', token, {'body': comment(hits, repo)})
     call('POST', f'{API}/repos/{repo}/issues/{n}/labels', token, {'labels': [CLOSED]})
     call('PATCH', f'{API}/repos/{repo}/pulls/{n}', token, {'state': 'closed'})
     return True
-
-
-def comment(hits, repo):
-    named = '; '.join(f'**{model}** in {where}' for where, model in hits)
-    return (f'{MARKER}\nThis pull request was closed automatically. It names a model this repository does not accept code from: {named}.\n\n'
-            f'The rule is in [CONTRIBUTING.md](https://github.com/{repo}/blob/main/CONTRIBUTING.md#ai-written-code), and the list is '
-            f'[.github/blocked-models.txt](https://github.com/{repo}/blob/main/.github/blocked-models.txt).\n\n'
-            'If this is a mistake, reply here and the maintainer will take a look. Please do not open the same change again.')
 
 
 def call(method, url, token, data=None):
@@ -178,7 +181,7 @@ def main(argv=None):
     if a.no_exempt and not a.dry_run:
         ap.error('--no-exempt needs --dry-run')
     token, repo = os.environ['GITHUB_TOKEN'], os.environ['GITHUB_REPOSITORY']
-    models = load_models()
+    models, allowed = load_models(), load_allowed()
     closed = failed = 0
     for pr in pages(f'{API}/repos/{repo}/pulls?state=open', token):
         n = pr['number']
@@ -187,14 +190,14 @@ def main(argv=None):
             print(f'#{n}: skipped, {why}')
             continue
         try:                                            # one pull request failing must not stop the others
-            hits = find(fields(pr, pages(f'{API}/repos/{repo}/pulls/{n}/commits', token, MAX_COMMIT_PAGES)), models)
+            hits = find(fields(pr, pages(f'{API}/repos/{repo}/pulls/{n}/commits', token, MAX_COMMIT_PAGES)), models, allowed)
             if not hits:
                 print(f'#{n}: names no blocked model')
                 continue
             print(f"#{n}: {'would close' if a.dry_run else 'closing'}: " + '; '.join(f'{m} in {w}' for w, m in hits))
             if a.dry_run:
                 continue
-            if close(pr, hits, repo, token):
+            if close(pr, repo, token):
                 closed += 1
             else:
                 print(f'#{n}: changed since it was listed, left for the next run')

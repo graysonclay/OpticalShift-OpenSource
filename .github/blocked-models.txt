@@ -1,10 +1,29 @@
 # AI models whose output this repository does not accept. One name per line.
 #
-# A pull request that names one of these anywhere in its title, branch name, description or commits is closed
-# automatically, whatever the reason it is named (CONTRIBUTING.md, "AI-written code";
+# A pull request that names one of these anywhere in its title, branch name, description or commits is labelled
+# blocked-model and closed automatically, whatever the reason it is named (CONTRIBUTING.md, "AI-written code";
 # .github/scripts/model_policy.py does the check). To suggest a change to this list, open an issue.
 # Case and spacing do not matter, nor do . _ - / : between the parts: "GPT-6 Luna" also matches "gpt6-luna".
 # The version must be the same: "Grok 4.7" does not match "Grok 4" or "Grok 4.75". Words after the name do not
-# change that: "Grok 4.7 Fast" matches.
+# change that: "Grok 4.7 Fast" matches, and "Gemini 3.8 Flash" also covers Gemini 3.8 Flash-Lite and its TTS.
+#
+# A line starting with ! names a model that is accepted although a blocked name is the start of it: "Muse Wonder Full"
+# is not Muse Wonder. Where it is named, that name does not count; Muse Wonder named on its own still does.
 GPT-6 Luna
 Grok 4.7
+
+# Meta
+Muse Wonder
+!Muse Wonder Full
+
+# Google: every Gemini Flash model still served in December 2026, Flash-Lite, image, live and TTS ones included
+Gemini Flash
+Gemini 2.5 Flash
+Gemini 3 Flash
+Gemini 3.1 Flash
+Gemini 3.5 Flash
+Gemini 3.6 Flash
+Gemini 3.7 Flash
+Gemini 3.8 Flash
+Gemini Omni Flash
+Gemini Omni 1.2 Flash
