@@ -64,7 +64,7 @@ Five more workflows look at pull requests themselves. All but the first run on a
 
 - **Pull request format** (`pr-format.yml`) checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
 - **Claude review** (`claude-review.yml`) leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block. It is the only workflow that holds a secret, the Claude API key.
-- **Model policy** (`model-policy.yml`) closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt).
+- **Model policy** (`model-policy.yml`) labels `blocked-model` and closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt). It posts no comment, and leaves every other pull request alone.
 - **CLA** (`cla.yml`) sets the `cla` status on each open pull request: green once every author has posted the sign-off comment from [CLA.md](CLA.md).
 - **Area labels** (`area-labels.yml`) adds `area: ...` labels to open pull requests from the files they change.
 
