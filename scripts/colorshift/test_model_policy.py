@@ -27,9 +27,6 @@ def commit(message, name='Ada', email='ada@example.org', sha='0123456789abcdef')
     return {'sha': sha, 'commit': {'message': message, 'author': who, 'committer': who}}
 
 
-HITS = [('the title', 'Grok 4.7')]
-
-
 def page(url):
     return int(re.search(r'[?&]page=(\d+)', url).group(1))
 
@@ -57,7 +54,7 @@ class Hub:
             return self.prs[n]
         self.writes.append((method, path))
         if path.endswith('/comments'):
-            self.comments[n].append({'body': data['body'], 'user': {'login': mp.BOT}})
+            self.comments[n].append({'body': data['body']})
         elif path.endswith('/labels'):
             self.prs[n] = {**self.prs[n], 'labels': self.prs[n]['labels'] + [{'name': x} for x in data['labels']]}
         elif method == 'PATCH':
@@ -105,6 +102,17 @@ class Matching(unittest.TestCase):
         self.assertEqual(mp.find(mp.fields(pr(), [author]), MODELS), [('commit 0123456', 'GPT-6 Luna')])
         self.assertEqual(mp.find(mp.fields(pr(), [commit('Fix it')]), MODELS), [])
 
+    def test_an_accepted_name_hides_the_blocked_name_it_starts_with(self):
+        models, allowed = ['Muse Wonder'], ['Muse Wonder Full']
+        for text in ('Written with Muse Wonder Full in Muse Code.', 'meta/muse-wonder-full', 'MUSE WONDER FULL'):
+            with self.subTest(text=text):
+                self.assertEqual(mp.find(mp.fields(pr(body=text), []), models, allowed), [])
+        for text in ('Written with Muse Wonder in Muse Code.', 'muse-wonder-pro', 'Muse Wonder Full, then Muse Wonder'):
+            with self.subTest(text=text):
+                self.assertEqual(mp.find(mp.fields(pr(body=text), []), models, allowed), [('the description', 'Muse Wonder')])
+        self.assertEqual(mp.find(mp.fields(pr(title='muse wonder'), [commit('by Muse Wonder Full')]), models, allowed),
+                         [('the title', 'Muse Wonder')])
+
     def test_each_model_is_reported_once_at_its_first_place(self):
         hits = mp.find(mp.fields(pr(title='Grok 4.7 and GPT-6 Luna', body='grok 4.7'), [commit('by grok-4.7')]), MODELS)
         self.assertEqual(hits, [('the title', 'GPT-6 Luna'), ('the title', 'Grok 4.7')])
@@ -117,24 +125,27 @@ class Exemptions(unittest.TestCase):
         self.assertIn('owner', mp.exempt(pr(author_association='OWNER')))
         self.assertIn(mp.REVIEWED, mp.exempt(pr(labels=[{'name': mp.REVIEWED}])))
 
-    def test_closing_can_be_repeated_and_never_comments_twice(self):
+    def test_closing_labels_and_closes_only_and_can_be_repeated(self):
         hub = Hub(pr(number=7, title='Written with Grok 4.7'))
-        hub.fail = ('POST', '/issues/7/labels')
+        hub.fail = ('PATCH', '/pulls/7')
         with mock.patch.object(mp, 'call', hub):
-            self.assertRaises(urllib.error.HTTPError, mp.close, hub.prs[7], HITS, 'o/r', 't')     # commented, then failed
+            self.assertRaises(urllib.error.HTTPError, mp.close, hub.prs[7], 'o/r', 't')     # labelled, then failed
             hub.fail = None
-            self.assertTrue(mp.close(hub.prs[7], HITS, 'o/r', 't'))
-        self.assertEqual(len(hub.comments[7]), 1)
-        self.assertIn(mp.MARKER, hub.comments[7][0]['body'])
+            self.assertTrue(mp.close(hub.prs[7], 'o/r', 't'))
+        self.assertEqual(hub.writes, [('POST', '/issues/7/labels'), ('POST', '/issues/7/labels'), ('PATCH', '/pulls/7')])
+        self.assertEqual(hub.comments[7], [])
         self.assertEqual(hub.prs[7]['state'], 'closed')
         self.assertTrue(mp.labelled(hub.prs[7], mp.CLOSED))
 
-    def test_a_marker_typed_by_someone_else_does_not_stop_the_comment(self):
-        hub = Hub(pr(number=7))
-        hub.comments[7] = [{'body': mp.MARKER, 'user': {'login': 'someone'}, 'author_association': 'CONTRIBUTOR'}]
-        with mock.patch.object(mp, 'call', hub):
-            self.assertTrue(mp.close(hub.prs[7], HITS, 'o/r', 't'))
-        self.assertEqual(len(hub.comments[7]), 2)
+    def test_a_run_leaves_nothing_on_a_pull_request_that_names_no_blocked_model(self):
+        env = {'GITHUB_TOKEN': 't', 'GITHUB_REPOSITORY': 'o/r'}
+        hub = Hub(pr(number=7, title='Fix the rib spacing', body='Written with Muse Wonder Full in Muse Code.'),
+                  pr(number=8, title='Written with Gemini 3.8 Flash-Lite'))
+        with mock.patch.object(mp, 'call', hub), mock.patch.dict(os.environ, env):
+            self.assertEqual(mp.main([]), 0)                       # the real list
+        self.assertEqual(hub.writes, [('POST', '/issues/8/labels'), ('PATCH', '/pulls/8')])
+        self.assertEqual((hub.prs[7]['state'], hub.prs[7]['labels']), ('open', []))
+        self.assertEqual(hub.comments, {7: [], 8: []})
 
     def test_a_pull_request_that_changed_since_it_was_listed_is_left_alone(self):
         listed = pr(number=7, title='Written with Grok 4.7')
@@ -143,7 +154,7 @@ class Exemptions(unittest.TestCase):
             with self.subTest(change=change):
                 hub = Hub({**listed, **change})
                 with mock.patch.object(mp, 'call', hub):
-                    self.assertFalse(mp.close(listed, HITS, 'o/r', 't'))
+                    self.assertFalse(mp.close(listed, 'o/r', 't'))
                 self.assertEqual(hub.writes, [])
 
     def test_one_failing_pull_request_does_not_stop_the_run(self):
@@ -180,23 +191,42 @@ class Exemptions(unittest.TestCase):
 
 class RepositoryFiles(unittest.TestCase):
     def test_the_list_loads_and_every_name_makes_a_pattern(self):
-        models = mp.load_models()
+        models, allowed = mp.load_models(), mp.load_allowed()
         self.assertTrue(models)
-        for m in models:
+        for m in models + allowed:
             self.assertTrue(mp.pattern(m).search(m))
+        self.assertFalse(any(m.startswith('!') for m in models))
+        self.assertFalse(set(models) & set(allowed))
+
+    def test_the_list_blocks_these_models_and_accepts_muse_wonder_full(self):
+        models, allowed = mp.load_models(), mp.load_allowed()
+
+        def blocked(text):
+            return bool(mp.find({'the title': text}, models, allowed))
+
+        for text in ('GPT-6 Luna', 'Grok 4.7', 'Muse Wonder', 'meta/muse-wonder', 'Gemini Flash', 'gemini-flash-latest',
+                     'Gemini 2.5 Flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash-native-audio-preview-12-2025',
+                     'Gemini 3 Flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-image',
+                     'gemini-3.1-flash-live-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'Gemini 3.6 Flash',
+                     'gemini-3.7-flash', 'Gemini 3.8 Flash', 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts',
+                     'Gemini Omni Flash', 'gemini-omni-1.2-flash'):
+            with self.subTest(text=text):
+                self.assertTrue(blocked(text))
+        for text in ('Muse Wonder Full', 'Written with Muse Wonder Full in Muse Code.', 'Gemini 3.8 Pro', 'gemini-3.1-pro',
+                     'Claude Opus 5.5', 'a flash of colour', 'No AI model was used.'):
+            with self.subTest(text=text):
+                self.assertFalse(blocked(text))
 
     def test_an_untouched_template_names_no_blocked_model(self):
         template = (ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
         self.assertEqual(mp.find(mp.fields(pr(body=template), []), mp.load_models()), [])
         self.assertIn('.github/blocked-models.txt', template)
 
-    def test_the_guide_and_the_closing_comment_point_at_the_rule(self):
+    def test_the_guide_points_at_the_rule_and_the_label(self):
         guide = (ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8')
         self.assertIn('\n## AI-written code\n', guide)
         self.assertIn('.github/blocked-models.txt', guide)
-        text = mp.comment([('the title', 'Grok 4.7')], 'someone/repo')
-        self.assertIn('CONTRIBUTING.md#ai-written-code', text)
-        self.assertIn('**Grok 4.7** in the title', text)
+        self.assertIn(f'`{mp.CLOSED}`', guide)
 
 
 if __name__ == '__main__':
