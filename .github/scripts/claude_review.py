@@ -440,7 +440,16 @@ def review(client, repo, pr, token, model, effort):
     message, sent, dropped, whole = fit(pr, rules, files, count)
     if not sent:
         return {'skipped': 'the change is too large to send'}
-    result, usage, answered = ask(client, model, effort, message)
+    import anthropic
+    try:
+        result, usage, answered = ask(client, model, effort, message)
+    except anthropic.RateLimitError:
+        raise
+    except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+        # The request may have been paid for (a stream can fail after the model has written): count it and mark the
+        # commit, so a pull request that keeps failing is not paid for again on every run.
+        print(f"#{pr['number']}: the Claude API failed during the review: {e}")
+        return {'skipped': 'the Claude API failed during the review', 'paid': True}
     if result is None:
         why = {'refusal': 'Claude declined to review it', 'max_tokens': 'the review was cut off before it finished',
                'unreadable': "Claude's answer could not be read"}
@@ -528,7 +537,7 @@ def main(argv=None):
                     failed += 1
                     print(f'#{n}: could not mark it: {e}')
                 break
-            except anthropic.APIStatusError as e:
+            except anthropic.APIStatusError as e:              # counting tokens failed: nothing was paid for
                 print(f'#{n}: the Claude API answered {e.status_code}: {e.message}')
                 continue
             except anthropic.APIConnectionError as e:

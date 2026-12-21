@@ -471,6 +471,37 @@ class Guarding(unittest.TestCase):
         self.assertIn('could not be read', hub.comments[7][0]['body'])
         self.assertEqual(cr.paid_times(hub.comments[7][0]['body']), [NOW])
 
+    def test_an_api_failure_during_the_review_is_marked_and_counted(self):
+        package = claude()
+        asked = []
+
+        def stream(**kw):
+            asked.append(kw)
+            raise package.APIConnectionError('the connection dropped mid-stream')
+
+        package.Anthropic = lambda: types.SimpleNamespace(messages=types.SimpleNamespace(
+            stream=stream, count_tokens=lambda **kw: types.SimpleNamespace(input_tokens=10)))
+        hub = Hub(dict(PR, draft=False))
+        self.assertEqual(self.run_once(hub, package)[0], 0)
+        body = hub.comments[7][0]['body']
+        self.assertEqual(cr.MARK.search(body).groups(), (SHA, '1'))
+        self.assertIn('failed during the review', body)
+        self.assertEqual(cr.paid_times(body), [NOW])                       # it may have been paid for
+        self.run_once(hub, package)                                        # not paid for again at this commit
+        self.assertEqual((len(asked), len(hub.writes)), (1, 1))
+
+    def test_a_failure_while_counting_tokens_is_not_marked(self):
+        package = claude()
+
+        def count_tokens(**kw):
+            raise package.APIStatusError('overloaded')
+
+        package.APIStatusError.status_code, package.APIStatusError.message = 529, 'overloaded'
+        package.Anthropic = lambda: types.SimpleNamespace(messages=types.SimpleNamespace(stream=None, count_tokens=count_tokens))
+        hub = Hub(dict(PR, draft=False))
+        self.assertEqual(self.run_once(hub, package)[0], 0)
+        self.assertEqual(hub.writes, [])                                   # free to try again next run
+
     def test_a_rate_limit_is_marked_and_stops_the_run(self):
         hub = Hub(dict(PR, draft=False), dict(PR, number=8, draft=False))
         _, printed = self.run_once(hub, limited())
