@@ -1,0 +1,85 @@
+name: Bug report
+description: Something in the app, the Python tools, a plate or the docs does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not report a security problem here: see [SECURITY.md](https://github.com/graysonclay/OpticalShift-OpenSource/blob/main/SECURITY.md).
+        Do not attach pictures or spool data you do not want to be public. For a question, use [Discussions](https://github.com/graysonclay/OpticalShift-OpenSource/discussions).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      description: Which part of OpticalShift is wrong?
+      options:
+        - App (app/)
+        - Python tools (research/, scripts/)
+        - Print or plate (a printed or sliced plate)
+        - Docs
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15.2, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Python or Node version, and browser for the app
+      description: "`python --version`, or `node --version` and the browser."
+      placeholder: Python 3.11.9, or Node 22.12 with Firefox 133
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or release
+      description: "`git rev-parse --short HEAD`, or the release tag such as v0.1.0."
+      placeholder: 444b825
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran or what you clicked, in order, with the input files if you can share them.
+      placeholder: |
+        1. python research/colorshift/view/make_view_test.py OUT --spools research/colorshift/spools/example-5slot.json
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The error message or log, or what looked wrong. Paste text rather than a screenshot where you can.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Evidence
+      description: How do you know? [sim] a simulation or preview, [slicer] a sliced file, [paper] a paper or datasheet, [print] a real print.
+      options:
+        - "[sim]"
+        - "[slicer]"
+        - "[paper]"
+        - "[print]"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Plate names, spool sets, slicer version, photos.

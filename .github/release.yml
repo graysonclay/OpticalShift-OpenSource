@@ -1,0 +1,34 @@
+# Release notes for `gh release create vX.Y.Z --generate-notes` (CONTRIBUTING.md, "Releases").
+# Each merged pull request goes under the first category whose labels it carries. The area labels come from
+# .github/workflows/area-labels.yml; bug and enhancement from the issue forms or the maintainer.
+changelog:
+  exclude:
+    labels:
+      - blocked-model
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: Fixes
+      labels:
+        - bug
+    - title: App
+      labels:
+        - "area: app"
+    - title: Planner and optics
+      labels:
+        - "area: planner"
+        - "area: optics"
+    - title: Checkers and plates
+      labels:
+        - "area: checkers"
+    - title: CI and contributor tooling
+      labels:
+        - "area: ci"
+    - title: Docs
+      labels:
+        - "area: docs"
+        - documentation
+    - title: Other changes
+      labels:
+        - "*"

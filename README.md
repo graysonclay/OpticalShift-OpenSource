@@ -23,7 +23,7 @@ OpticalShift makes FDM prints that show one colour or image straight on and anot
 
 ### Python tools
 
-From the repository root, with Python 3.9 or later:
+From the repository root, with Python 3.9 to 3.14 (CI uses 3.11):
 
 ```sh
 python3 -m venv .venv-colorshift
@@ -33,7 +33,7 @@ python -m unittest discover -s scripts/colorshift -p 'test_*.py'
 python research/colorshift/view/make_view_test.py OUT --spools research/colorshift/spools/example-5slot.json
 ```
 
-Replace the example spool set with your own: a name, hex and TD for each channel (cyan, magenta, yellow, black, white). Slice the 3MF in Anycubic Slicer Next with arrange and orient off, then check the slice with `scripts/colorshift/view_plate_check.py`. Everything runs locally.
+Replace the example spool set with your own: a name, hex and TD for each channel (cyan, magenta, yellow, black, white). Slice the 3MF in Anycubic Slicer Next with arrange and orient off, then check the slice with `.venv-colorshift/bin/python scripts/colorshift/view_plate_check.py PLAN MODEL --sliced SLICED`. Everything runs locally.
 
 ### App
 
@@ -55,13 +55,20 @@ See [app/README.md](app/README.md) for more.
 
 ### CI
 
-GitHub Actions runs two workflows on pushes and pull requests to main: the Python tests (on Linux and Windows) with the plate benchmarks, and the app's type-check, tests and build (on Node 22 and 24).
+GitHub Actions runs two workflows on pushes and pull requests to main. Their checks are the ones `main` requires:
 
-Three more workflows look at pull requests themselves:
+- **ColorShift regression gate** (`colorshift.yml`): the Python tests on Linux and Windows (Python 3.11) with the plate benchmarks.
+- **OpticalShift app** (`app.yml`): the app's type-check, tests and build on Node 22 and 24.
 
-- **Pull request format** checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
-- **Claude review** leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block.
-- **Model policy** closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt).
+Five more workflows look at pull requests themselves. All but the first run on a schedule from main and never check out or run a pull request's code:
+
+- **Pull request format** (`pr-format.yml`) checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
+- **Claude review** (`claude-review.yml`) leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block. It is the only workflow that holds a secret, the Claude API key.
+- **Model policy** (`model-policy.yml`) closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt).
+- **CLA** (`cla.yml`) sets the `cla` status on each open pull request: green once every author has posted the sign-off comment from [CLA.md](CLA.md).
+- **Area labels** (`area-labels.yml`) adds `area: ...` labels to open pull requests from the files they change.
+
+Releases are tagged `vX.Y.Z` on main; see [CHANGELOG.md](CHANGELOG.md) and "Releases" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing
 
