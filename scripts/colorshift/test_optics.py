@@ -174,6 +174,9 @@ class ProviderGuardTests(unittest.TestCase):
         cuts = {'a cap target': "r['cap'].pop('#303030')",
                 'a behind': "r['walls'].pop('0.2')",
                 'the through-black check': "r.pop('cap_through_black_dE00')",
+                'one through-black count': "r['cap_through_black_dE00'].pop('4')",
+                'black_inf': "r.pop('black_inf')",
+                'a pure_top colour': "r['pure_top'].pop('2')",
                 'a floor colour': "r['floor']['#808080']['lin'] = [0.5, 0.5]",
                 'a tool outside the set': "r['floor']['#808080']['stack'] = [7]",
                 'not JSON': None}

@@ -140,7 +140,8 @@ def split_command(cmd, posix=None):
 
 def check_reply(request, reply, source):
     """Refuse a reply that does not answer the request (see OPTICS.md): every requested floor and cap target, a
-    walls entry per requested behind, the through-black check, and one colour per requested sequence."""
+    walls entry per requested behind, the through-black check for 1 to 5 black layers, black_inf, pure_top when
+    rib_layers is set, and one colour per requested sequence: what the planners read."""
     def bad(why):
         raise SystemExit(f'the optics reply from {source} {why} (see research/colorshift/OPTICS.md)')
     if not isinstance(reply, dict):
@@ -157,18 +158,30 @@ def check_reply(request, reply, source):
                 bad(f'has no {kind} stack and colour for {h}')
             if not all(isinstance(t, int) and 0 <= t < n_tools for t in entry['stack']):
                 bad(f'has a {kind} stack for {h} with tools outside the spool set: {entry["stack"]}')
-    if not reply['cap_through_black_dE00'] or \
-            not all(isinstance(v, (int, float)) for v in reply['cap_through_black_dE00'].values()):
-        bad('has no through-black numbers in "cap_through_black_dE00"')
+    through = reply['cap_through_black_dE00']
+    if not all(isinstance(through.get(str(k)), (int, float)) for k in range(1, 6)):
+        bad('has no through-black numbers for 1 to 5 black layers in "cap_through_black_dE00"')
+    if not _is_lin(reply.get('black_inf')):
+        bad('has no "black_inf" colour')
     for behind in request.get('behind') or []:
         w = [v for k, v in reply['walls'].items() if _is_close(k, behind)]
         if not w or not isinstance(w[0], dict) or not isinstance(w[0].get('pair'), dict) or \
                 not isinstance(w[0].get('solid'), dict):
             bad(f'has no walls (pair and solid) for behind {behind}')
-    if request.get('sequences') and len(reply.get('sequences_lin') or []) != len(request['sequences']):
-        bad(f'has {len(reply.get("sequences_lin") or [])} colours in "sequences_lin" for '
-            f'{len(request["sequences"])} requested sequences')
+    if request.get('rib_layers'):
+        pure = reply.get('pure_top')
+        if not isinstance(pure, dict) or not all(_is_lin(pure.get(str(t))) for t in range(n_tools)):
+            bad('has no "pure_top" colour for every tool (the request sets rib_layers)')
+    if request.get('sequences'):
+        seqs = reply.get('sequences_lin') or []
+        if len(seqs) != len(request['sequences']) or not all(_is_lin(v) for v in seqs):
+            bad(f'has {len(seqs)} colours in "sequences_lin" for {len(request["sequences"])} requested sequences')
     return reply
+
+
+def _is_lin(v):
+    """A colour as the reply gives it: three numbers."""
+    return isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v)
 
 
 def _is_close(key, value):
