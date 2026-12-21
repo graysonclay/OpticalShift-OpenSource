@@ -31,7 +31,7 @@ A scheduled job (`.github/workflows/cla.yml`) sets a status named `cla` on each 
 
 - **success:** the person who opened the pull request and the GitHub account of every commit author have each posted the line above in a comment of their own.
 - **pending:** someone has not posted it yet. The status names them. Post the comment and wait for the next run.
-- **failure:** a commit's author email is not linked to any GitHub account, so nobody can sign for it. Add that email to your account (GitHub → Settings → Emails), or rewrite the commit with an email that is linked (`git commit --amend --reset-author` for the last commit, or `git rebase -i` for older ones), then force-push. It also fails for a pull request of 250 commits or more, which GitHub cannot list in full: squash or split it.
+- **failure:** a commit's author email is not linked to any GitHub account, so nobody can sign for it. Add that email to your account (GitHub → Settings → Emails), or set `git config user.email` to an email that is linked and rewrite the commit (`git commit --amend --no-edit --reset-author` for the last commit, or `git rebase -i` for older ones), then force-push. It also fails for a pull request of 250 commits or more, which GitHub cannot list in full: squash or split it.
 
 The repository owner and the bots `dependabot[bot]` and `github-actions[bot]` need not sign. The check reads only commit authors: a co-author named only in a `Co-authored-by:` trailer must still post the comment, and the maintainer checks those by hand. The check reads a comment as it is now, so do not edit or delete your sign-off comment.
 
@@ -215,7 +215,7 @@ Security reports do not belong in public issues or pull requests. See [SECURITY.
 Releases are tagged on `main` as `vX.Y.Z`. Until 1.0.0, a minor release (0.2.0) can change behaviour and a patch release (0.1.1) only fixes. Only @graysonclay cuts a release:
 
 1. Open a pull request that moves the "Unreleased" entries in [CHANGELOG.md](CHANGELOG.md) under a new `## [X.Y.Z] - YYYY-MM-DD` heading, sets `version` in `app/package.json` to `X.Y.Z`, and passes CI. Merge it.
-2. Tag that merge commit on `main` and publish the release:
+2. Tag the commit that pull request landed as on `main` (the ruleset allows squash and rebase merges, so there is no merge commit) and publish the release:
 
    ```sh
    git switch main && git pull
