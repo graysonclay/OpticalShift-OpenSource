@@ -38,9 +38,15 @@ def evaluate(model, layout, sliced, variants=None):
             raise ValueError(f'{name} front stripe or insufficient angled C/M visibility')
     report = dict(model_sha256=sha(model), tiles=tiles, physical='NOT_RUN')
     if sliced:
-        report['slice'] = sliced_metrics(sliced, layout)
-        report['slice_sha256'] = sha(sliced)
-        check_layers(sliced, layout, variants)
+        report.update(sliced_report(sliced, layout, variants))
+    return report
+
+
+def sliced_report(sliced, layout, variants=None):
+    """The --sliced check on its own: slice metrics, then every planned layer of every rib and floor
+    (check_layers). Raises ValueError when the slice does not match."""
+    report = {'slice': sliced_metrics(sliced, layout), 'slice_sha256': sha(sliced)}
+    check_layers(sliced, layout, variants)
     return report
 
 
