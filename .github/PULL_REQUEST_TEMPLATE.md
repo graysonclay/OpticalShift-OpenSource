@@ -7,7 +7,11 @@ Scope (optional): app, planner, optics, plates, checkers, ci, docs, repo.
 GIST: start the description here, above the first heading, with two sentences: what was wrong or
 missing, and what this pull request does about it. Plain words. No heading.
 
-One problem per pull request. After you open it, post the CLA comment (see CONTRIBUTING.md).
+One problem per pull request. After you open it, post a comment with the line
+  I agree to the CLA in CLA.md.
+and wait for the "cla" status to turn green (CONTRIBUTING.md, "The cla check").
+Third-party code only under MIT, BSD, Apache-2.0, ISC or Zlib, never GPL-family; name it below.
+For a change people will notice, add a line under "Unreleased" in CHANGELOG.md.
 -->
 
 ## Change

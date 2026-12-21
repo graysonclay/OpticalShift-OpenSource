@@ -1,2 +1,4 @@
-# All files require review from the maintainer. Only @graysonclay merges to main.
+# @graysonclay owns every file, so GitHub asks him to review each pull request. He is the only maintainer: he
+# reviews and merges every pull request himself. The main ruleset requires the CI checks to pass but does not
+# require an approving review, so this file requests a review; it does not enforce one.
 * @graysonclay
