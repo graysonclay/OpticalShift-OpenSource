@@ -243,7 +243,11 @@ class WriterAndCheckerTests(unittest.TestCase):
                 'plan_sha256': sha(d / 'p.json')}))
             with zipfile.ZipFile(d / 's.3mf', 'w') as z:
                 z.writestr('Metadata/plate_1.gcode', '; empty slice\nM83\n')
-            self.assertEqual(image_plate.main([str(d / 'p.json'), str(d / 'm.3mf'), '--sliced', str(d / 's.3mf')]), 1)
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = image_plate.main([str(d / 'p.json'), str(d / 'm.3mf'), '--sliced', str(d / 's.3mf')])
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL: only 0 of', err.getvalue())
 
 
 class GcodeTests(unittest.TestCase):
