@@ -214,6 +214,12 @@ export class WorkerPlanner implements OpticalShiftPlanner {
   }
 }
 
+/** Height / width of the simulated view: the relief only (ribs by rows), not the plate's margins and front strip. */
+export function previewAspect(plan: OpticalShiftPlan): number {
+  const g = plan.plan.json.geometry;
+  return (g.n_rows * g.row_mm) / (g.n_ribs * g.pitch);
+}
+
 let connected: OpticalShiftPlanner | null = typeof Worker === "function" ? new WorkerPlanner() : null;
 
 /** Tests swap in their own planner here. */

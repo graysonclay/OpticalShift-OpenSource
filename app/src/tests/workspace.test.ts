@@ -1,11 +1,13 @@
-// The workspace's own helpers: picture limits, hex entry, the spool check the screen shows, and the worker planner's
-// bookkeeping (with a fake Worker: no browser, no planning).
+// The workspace's own helpers: picture limits, hex entry, the spool and field checks the screen shows, when Export is
+// offered, and the worker planner's bookkeeping (with a fake Worker: no browser, no planning).
 import { describe, expect, it } from "vitest";
+import { canExport, parseDecimalInRange, tdFieldError, widthFieldError, type ExportState } from "../workspace/fields";
 import { normalizeHex } from "../workspace/HexColorInput";
 import { imageAcceptList, imageFileProblem, imageSizeProblem, MAX_FILE_BYTES, MAX_PIXELS } from "../workspace/imageInput";
 import {
   DEFAULT_SPOOLS,
   opticalShiftPlanner,
+  previewAspect,
   spoolSetProblem,
   TD_RANGE,
   WorkerPlanner,
@@ -48,6 +50,50 @@ describe("spool entry", () => {
 
   it("has no planner outside a browser (it needs a Worker), so the screen says so instead of failing", () => {
     expect(opticalShiftPlanner()).toBeNull();
+  });
+});
+
+describe("width and TD fields", () => {
+  it("accept only numbers inside the range, with a comma or a point", () => {
+    expect(parseDecimalInRange("120", 40, 250)).toBe(120);
+    expect(parseDecimalInRange(" 62,5 ", 40, 250)).toBe(62.5);
+    for (const bad of ["", " ", "abc", "300", "39.9", "1e9", "NaN", "Infinity", "12mm"]) expect(parseDecimalInRange(bad, 40, 250), bad).toBeNull();
+  });
+
+  it("name the range when the text is not accepted, and say nothing when it is", () => {
+    expect(widthFieldError("300")).toBe("Enter a width from 40 to 250 mm.");
+    expect(widthFieldError("")).toBe("Enter a width from 40 to 250 mm.");
+    expect(widthFieldError("100")).toBeNull();
+    expect(tdFieldError("thin", TD_RANGE)).toBe("Enter a TD from 0.05 to 20.");
+    expect(tdFieldError("25", TD_RANGE)).toBe("Enter a TD from 0.05 to 20.");
+    expect(tdFieldError("3,5", TD_RANGE)).toBeNull();
+  });
+});
+
+describe("Export", () => {
+  const inputs = {};
+  const ok: ExportState = { hasPlan: true, planInputs: inputs, currentInputs: inputs, planning: false, planError: null, exporting: false, connected: true, fieldErrors: false };
+
+  it("is offered for a finished plan of the inputs on screen", () => {
+    expect(canExport(ok)).toBe(true);
+  });
+
+  it("is not offered while a change waits for its plan, while planning, after a failed plan, or with a rejected field", () => {
+    expect(canExport({ ...ok, currentInputs: {} }), "debounce: the inputs changed, no new plan yet").toBe(false);
+    expect(canExport({ ...ok, planning: true }), "planning").toBe(false);
+    expect(canExport({ ...ok, planError: "The plate would be 257 x 348 mm, larger than the 260 x 260 mm bed." }), "plan error").toBe(false);
+    expect(canExport({ ...ok, fieldErrors: true }), "field error").toBe(false);
+    expect(canExport({ ...ok, hasPlan: false, planInputs: null }), "no plan").toBe(false);
+    expect(canExport({ ...ok, exporting: true }), "already exporting").toBe(false);
+    expect(canExport({ ...ok, connected: false }), "no planner").toBe(false);
+  });
+});
+
+describe("simulated view", () => {
+  it("takes its shape from the relief, not the plate's margins and front strip", () => {
+    const plan = { plan: { json: { geometry: { n_ribs: 20, pitch: 3, n_rows: 30, row_mm: 1 } } } } as unknown as OpticalShiftPlan;
+    // the relief is 60 x 30 mm; the whole plate (68 x 46 mm) would give 46 / 68
+    expect(previewAspect(plan)).toBe(0.5);
   });
 });
 
