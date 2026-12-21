@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'research/colorshift/view'))
 import ribsim as rs  # noqa: E402
 import view_plate as vp  # noqa: E402
-from view_plate_check import check, sha  # noqa: E402
+import view_plate_check  # noqa: E402
+from view_plate_check import area_columns, check, region_of, sha  # noqa: E402
 import build_image_plate as bp  # noqa: E402
 import make_image_plate as mi  # noqa: E402
 import make_view_test as mv  # noqa: E402
@@ -38,14 +39,18 @@ def tearDownModule():
     _tmp.cleanup()
 
 
-def stub_gcode(plan, layout):
+def stub_gcode(plan, layout, skip=None):
     """G-code a perfect slicer would write: one relative-E line through the middle of every planned cell-layer,
-    with that cell's tool, in the plate coordinates the layout gives."""
+    with that cell's tool, in the plate coordinates the layout gives. skip(region, layer): leave out the
+    cell-layers it is true for (region as view_plate_check.region_of names it)."""
     origins = [(layout['ox'] + x, layout['oy'] + y)
                for x, y in layout['panel_origins'] + (layout.get('tile_origins') or [])]
     by_layer = {}
     for (kind, i, ag, xs, cells), (ox, oy) in zip(vp.areas(plan), origins):
+        kinds = area_columns(plan, kind, i)
         for (c, r, k), tool in cells.items():
+            if skip and skip(region_of(plan, kind, i, c, r, k, kinds), k):
+                continue
             y = oy + (ag['n_rows'] - 1 - r + .5) * ag['row_mm']
             by_layer.setdefault(k, []).append((tool, ox + xs[c] + .12, ox + xs[c + 1] - .12, y))
     lines = ['M83']
@@ -414,6 +419,43 @@ class StubSliceTests(unittest.TestCase):
         self.assertEqual(report['wrong'], report['by_region']['wall tile White: rib']['WRONG tool'])
         self.assertEqual(report['wrong'], tg['n_rows'] * tg['n_ribs'] * 2 * plan['geometry']['rib_layers'])
 
+    def sliced(self, lines):
+        path = OUT / 'stub-sliced.3mf'
+        with zipfile.ZipFile(path, 'w') as z:
+            z.writestr('Metadata/plate_1.gcode', '\n'.join(lines) + '\n')
+        return path
+
+    def run_main(self, lines):
+        """view_plate_check.main on a stub slice: (exit code, report, stderr)."""
+        argv = [str(OUT / 'ViewTest.plan.json'), str(OUT / 'ViewTest.3mf'), '--sliced', str(self.sliced(lines))]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = view_plate_check.main(argv)
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_a_slice_missing_the_cap_tops_fails_although_the_plate_is_mostly_sampled(self):
+        plan = json.loads((OUT / 'ViewTest.plan.json').read_text())
+        layout = json.loads((OUT / 'ViewTest.layout.json').read_text())
+        code, report, err = self.run_main(stub_gcode(plan, layout))
+        self.assertEqual((code, err, report['wrong']), (0, '', 0))
+        top = plan['geometry']['floor_layers'] + plan['geometry']['rib_layers'] - 1
+        code, report, err = self.run_main(stub_gcode(plan, layout, skip=lambda region, k: k == top and
+                                                     region.endswith('rib cap')))
+        self.assertEqual(report['wrong'], 0)
+        self.assertGreater(report['sampled'], .95 * report['cell_layers'])     # the plate-wide rule alone passes it
+        self.assertEqual(code, 1)
+        for panel in ('1', '2', '3'):
+            self.assertIn(f'FAIL: panel {panel}: rib cap: ', err)
+        self.assertNotIn('rib wall', err)
+
+
+    def test_arcs_and_relative_moves_are_refused(self):
+        plan = json.loads((OUT / 'ViewTest.plan.json').read_text())
+        layout = json.loads((OUT / 'ViewTest.layout.json').read_text())
+        z = f";Z:{layout['base_mm'] + 13 * bp.STEP:.3f}"
+        for bad in ('G2 X10 Y0 I5 J0 E0.5', 'G3 X0 Y0 I-5 J0 E0.5', 'G91'):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                check(plan, layout, ['M83', z, 'T0', 'G1 X1 Y1', bad, 'G1 X3 Y1 E0.1'])
 
 if __name__ == '__main__':
     unittest.main()

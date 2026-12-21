@@ -1,5 +1,7 @@
 """Image plate: prep sampling and orientation, box merging, the 3MF build and the G-code checker.
 Synthetic inputs only; no planner or slicer is needed."""
+import contextlib
+import io
 import json
 import random
 import sys
@@ -149,13 +151,16 @@ class BuildTests(unittest.TestCase):
 
 
 class CheckerTests(unittest.TestCase):
-    def gcode(self, plan, layout, swap=None):
-        """One extruding move along Y through the middle of every cell-layer, with its planned tool."""
+    def gcode(self, plan, layout, swap=None, skip=None):
+        """One extruding move along Y through the middle of every cell-layer, with its planned tool. skip(c, r, k):
+        leave that cell-layer out."""
         g = plan['geometry']
         xs, _ = bp.column_edges(g)
         rx, ry = layout['ox'] + layout['relief_origin'][0], layout['oy'] + layout['relief_origin'][1]
         by_layer = {}
         for (c, r, k), t in bp.cell_tools(plan).items():
+            if skip and skip(c, r, k):
+                continue
             by_layer.setdefault(k, []).append((c, r, t if (c, r, k) != swap else (t + 1) % 4))
         lines = ['M83']
         for k in sorted(by_layer):
@@ -174,6 +179,40 @@ class CheckerTests(unittest.TestCase):
         bad = check(plan, layout, self.gcode(plan, layout, swap=(1, 2, 20)))
         self.assertEqual(bad['wrong'], 1)
         self.assertEqual(bad['first_errors'][0]['layer_above_base'], 21)
+
+    def run_main(self, plan, lines):
+        """image_plate.main on a stub slice of `lines`: (exit code, report, stderr)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 'p.json').write_text(json.dumps(plan))
+            (d / 'm.3mf').write_bytes(b'model')
+            (d / 'm.layout.json').write_text(json.dumps(dict(self.LAYOUT, plan_sha256=sha(d / 'p.json'))))
+            with zipfile.ZipFile(d / 's.3mf', 'w') as z:
+                z.writestr('Metadata/plate_1.gcode', '\n'.join(lines) + '\n')
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = image_plate.main([str(d / 'p.json'), str(d / 'm.3mf'), '--sliced', str(d / 's.3mf')])
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    LAYOUT = {'ox': 80., 'oy': 90., 'relief_origin': [bp.MARGIN, bp.MARGIN + bp.STRIP], 'base_mm': bp.BASE}
+
+    def test_a_slice_missing_the_cap_tops_fails_although_the_plate_is_mostly_sampled(self):
+        plan = tiny_plan(2)
+        self.assertEqual(self.run_main(plan, self.gcode(plan, self.LAYOUT))[::2], (0, ''))
+        top = plan['geometry']['floor_layers'] + plan['geometry']['rib_layers'] - 1
+        code, report, err = self.run_main(plan, self.gcode(plan, self.LAYOUT, skip=lambda c, r, k: k == top))
+        self.assertEqual(report['wrong'], 0)
+        self.assertGreater(report['sampled'], .95 * report['cell_layers'])     # the plate-wide rule alone passes it
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL: rib column, cap: ', err)
+        self.assertNotIn('rib below cap', err)
+        # one floor cell's stack gone (1 of 36 floor cells, 12 of 432 floor cell-layers: under 5%) still passes
+        code, _, err = self.run_main(plan, self.gcode(plan, self.LAYOUT, skip=lambda c, r, k: (c, r) == (2, 0) and k < 12))
+        self.assertEqual((code, err), (0, ''))
+        # three of them (36 of 432, over 5%) do not
+        code, _, err = self.run_main(plan, self.gcode(plan, self.LAYOUT, skip=lambda c, r, k: c == 2 and r < 3 and k < 12))
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL: groove floor: 36 of 432 cell-layers have no toolpath', err)
 
 
 class WriterAndCheckerTests(unittest.TestCase):
@@ -213,6 +252,13 @@ class GcodeTests(unittest.TestCase):
         self.assertEqual(len(list(extrusion_samples(lines, .44, 4))), 20)
         with self.assertRaises(ValueError):
             list(extrusion_samples(lines + ['M82', 'G1 X3 Y1 E5.2'], .44, 4))
+
+    def test_arcs_and_relative_moves_are_refused(self):
+        lines = [';Z:0.52', 'T0', 'M83', 'G28', 'G90', 'G21', 'G92 E0', 'G1 X1 Y1', 'G1 X2 Y1 E0.1']
+        self.assertEqual(len(list(extrusion_samples(lines, .44, 4))), 20)
+        for bad in ('G2 X10 Y0 I5 J0 E0.5', 'G3 X0 Y0 I-5 J0 E0.5', 'G91', 'G91 ; relative', 'G2'):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                list(extrusion_samples(lines + [bad, 'G1 X3 Y1 E0.1'], .44, 4))
 
 if __name__ == '__main__':
     unittest.main()
