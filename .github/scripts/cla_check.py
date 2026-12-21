@@ -48,12 +48,29 @@ def guide(repo):
 
 
 def signs(body):
-    """True when a comment has the agreement on a line of its own. Spaces, a quote mark ('>') and backticks around
-    the line are allowed, since people copy it from a quote in CONTRIBUTING.md."""
+    """True when a comment has the agreement as plain text on a line of its own. Marked as a quote ('>', and the
+    lines GitHub shows inside that quote) or as code it counts only when the comment says nothing else, since people
+    paste it that way from CONTRIBUTING.md; beside other words it is a quote of the line, which may be there to
+    question or refuse it. An HTML comment block, which nobody sees on the page, never counts."""
+    said, fence, hidden, quoted = [], None, False, False
     for line in (body or '').splitlines():
-        if line.strip().lstrip('>').strip().strip('`').strip() == SIGN:
-            return True
-    return False
+        if fence is None and (hidden or re.match(r' {0,3}<!--', line)):
+            hidden = '-->' not in line
+            continue
+        mark = re.match(r' {0,3}(`{3,}(?!.*`)|~{3,})', line)
+        if mark and fence is None:
+            fence, quoted = mark.group(1), False
+        elif mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not line.strip(' `~'):
+            fence = None
+        else:
+            # a line right under a quoted one belongs to that quote; a blank line ends it
+            quoted = fence is None and bool(line.strip()) and (quoted or line.lstrip().startswith('>'))
+            if fence is None and not quoted and re.fullmatch(r' {0,3}' + re.escape(SIGN) + r'\s*', line):
+                return True
+            text = line.strip().lstrip('>').strip().strip('`').strip()
+            if text:
+                said.append(text)
+    return said == [SIGN]
 
 
 def needed(pr, commits, owner):
@@ -99,7 +116,7 @@ def verdict(logins, unlinked, found, too_many=False):
                                 'Recommit with an email linked to your account.')
     missing = [x for x in logins if x not in found]
     if missing:
-        return 'pending', short(f"Waiting for {', '.join('@' + x for x in missing)} to comment: {SIGN}")
+        return 'pending', short(f"Waiting for {', '.join('@' + x for x in missing)} to comment, as plain text: {SIGN}")
     if not logins:
         return 'success', 'No CLA needed: the owner or a known bot wrote this.'
     return 'success', short(f"Agreed: {', '.join('@' + x for x in logins)}")
