@@ -37,10 +37,11 @@ from pathlib import Path
 ROOT = Path(os.environ.get('OPTICALSHIFT_LEAK_ROOT') or Path(__file__).resolve().parents[2]).resolve()
 GUARD = 'scripts/colorshift/test_leak_guard.py'     # this file names what it bans, so PLAIN and PATTERNS skip it
 PLAIN = ['/users/', '/home/', '@icloud.com', '@gmail.com', 'ghp_', 'github_pat_', 'sk-ant-',
-         'private key-----', 'pull_request_target', 'workflow_run', 'secrets: inherit']
+         'private key-----', 'pull_request_target', 'secrets: inherit']
 # Matched on lower-cased text.
 PATTERNS = {
     'a Windows user path': r'[a-z]:\\{1,2}users\\{1,2}',
+    'the workflow_run trigger': r'(?<![a-z0-9_])workflow_run(?![a-z0-9_])',
     'a secret in a workflow expression': r'\$\{\{[^}]*\bsecrets\b',
     'a GitHub token': r'(?<![a-z0-9])(?:gh[opsur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,})',
     'an AWS access key': r'(?<![a-z0-9])(?:akia|asia)[0-9a-z]{16}(?![0-9a-z])',
@@ -194,8 +195,22 @@ def check(label, text, hashes=PRIVATE, plain=True):
     return hits
 
 
+def redact(hit, hashes=PRIVATE):
+    """A hit with any private word in it masked: a file or member name, or an error message, can hold one too."""
+    if not private_hits(hit, hashes):
+        return hit
+    parts = re.split(r'([/\\:\s()\'",]+)', hit)
+    out = ''.join(mask(p) if private_hits(p, hashes) else p for p in parts)
+    return out if not private_hits(out, hashes) else f'a hit whose text holds a private word, {mask(hit)}'
+
+
 def scan(root, paths, hashes=PRIVATE):
-    """Every hit in the files `paths` (relative to `root`): their names, their text and what is inside them."""
+    """Every hit in the files `paths` (relative to `root`): their names, their text and what is inside them. No hit
+    names a private word, not even in a file name."""
+    return [redact(hit, hashes) for hit in _scan(root, paths, hashes)]
+
+
+def _scan(root, paths, hashes):
     hits = []
     for rel in paths:
         path = Path(root) / rel
@@ -294,7 +309,7 @@ class LeakGuardTests(unittest.TestCase):
                 model = z.read('3D/3dmodel.model').decode('utf-8', 'ignore')
             for key in ('Designer', 'DesignerUserId', 'DesignerCover', 'Copyright', 'LicenseTerms'):
                 m = re.search(rf'<metadata name="{key}">([^<]*)</metadata>', model)
-                self.assertTrue(m is None or not m.group(1).strip(), f'{rel}: {key}')
+                self.assertTrue(m is None or not m.group(1).strip(), redact(f'{rel}: {key}'))
 
 
 class TheGuardCanFail(unittest.TestCase):
@@ -324,9 +339,19 @@ class TheGuardCanFail(unittest.TestCase):
         hits = self.assertCaught({'notes.md': 'line one\nmade with ZorbQuux here\n'}, 'notes.md:2: a private word, z... (8 characters)')
         self.assertFalse(any('zorbquux' in h.lower() for h in hits))
 
-    def test_paths_and_member_names_are_read(self):
-        self.assertCaught({'docs/zorb_quux/a.txt': 'fine'}, 'docs/zorb_quux/a.txt (its name)')
-        self.assertCaught({'a.zip': zipped({'ZorbQuux-notes.txt': b'fine'})}, 'a.zip:ZorbQuux-notes.txt (its name)')
+    def test_paths_and_member_names_are_read_and_masked(self):
+        cases = ((({'docs/zorb_quux/a.txt': 'fine'}), 'docs/z... (9 characters)/a.txt (its name):1: a private word'),
+                 (({'a.zip': zipped({'ZorbQuux-notes.txt': b'fine'})}), 'a.zip:Z... (18 characters) (its name)'),
+                 (({'zorb/quux.txt': 'fine'}), 'a hit whose text holds a private word'),
+                 (({'docs/zorb_quux/b.md': 'see /home/someone'}), "docs/z... (9 characters)/b.md:1: '/home/'"))
+        for files, expected in cases:
+            with self.subTest(files=list(files)):
+                hits = self.assertCaught(files, expected)
+                self.assertFalse(any(re.search('zorb|quux', h, re.I) for h in hits), hits)
+
+    def test_workflow_run_is_banned_as_a_word_only(self):
+        self.assertCaught({'a.yml': 'on:\n  workflow_run:\n    workflows: [x]\n'}, 'a.yml:2: the workflow_run trigger')
+        self.assertEqual(self.scan({'t.py': 'def test_the_workflow_runs_from_main(self):\n    pass\n'}), [])
 
     def test_plain_words_patterns_and_tokens(self):
         cases = {
