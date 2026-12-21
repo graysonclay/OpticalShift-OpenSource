@@ -5,6 +5,7 @@
 import type { OpticalShiftPlan as PlannerPlan } from "../opticalshift";
 import { renderTiltRgba } from "../opticalshift/preview";
 import { CHANNELS, EXAMPLE_SPOOLS, TD_RANGE as PLANNER_TD_RANGE, type SpoolSet } from "../opticalshift/spools";
+import type { PlannerPicture } from "./pictureStore";
 import type { PlannerWorkerReply, PlannerWorkerRequest } from "./plannerWorker";
 
 export const SPOOL_CHANNELS = CHANNELS;
@@ -71,17 +72,47 @@ export function spoolSetProblem(set: SpoolSet): string | null {
   return null;
 }
 
-/** One planner worker, started on first use. A new plan request cancels an unfinished one by restarting it. */
-class WorkerPlanner implements OpticalShiftPlanner {
-  private worker: Worker | null = null;
-  private nextId = 1;
-  private pending = new Map<number, { resolve: (reply: PlannerWorkerReply) => void; reject: (error: Error) => void; onProgress?: (message: string) => void }>();
-  private planId: number | null = null;
+/** The pixels of a picture as the worker needs them. */
+type PictureData = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
 
-  private start(): Worker {
+/** What WorkerPlanner needs of a Worker (tests pass a fake). */
+export type PlannerWorkerLike = Pick<Worker, "postMessage" | "terminate"> & {
+  onmessage: ((event: MessageEvent<PlannerWorkerReply>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+};
+
+type Waiting = {
+  message: PlannerWorkerRequest;
+  resolve: (reply: PlannerWorkerReply) => void;
+  reject: (error: Error) => void;
+  onProgress?: (message: string) => void;
+};
+
+const startPlannerWorker = (): PlannerWorkerLike =>
+  new Worker(new URL("./plannerWorker.ts", import.meta.url), { type: "module" }) as unknown as PlannerWorkerLike;
+
+/**
+ * One planner worker, started on first use. A new plan cancels an unfinished one by restarting the worker; a 3MF
+ * export waiting in that worker is sent again to the new one, not failed. Each picture's pixels are sent to a worker
+ * once and kept there, so a change of spools or width does not copy full-size pictures again.
+ */
+export class WorkerPlanner implements OpticalShiftPlanner {
+  private worker: PlannerWorkerLike | null = null;
+  private nextId = 1;
+  private pending = new Map<number, Waiting>();
+  private planId: number | null = null;
+  /** Picture keys by pixel buffer, and the keys the current worker holds. */
+  private pictureKeys = new WeakMap<object, number>();
+  private nextPictureKey = 1;
+  private sentPictures = new Set<number>();
+
+  constructor(private readonly createWorker: () => PlannerWorkerLike = startPlannerWorker) {}
+
+  private start(): PlannerWorkerLike {
     if (this.worker) return this.worker;
-    const worker = new Worker(new URL("./plannerWorker.ts", import.meta.url), { type: "module" });
+    const worker = this.createWorker();
     worker.onmessage = (event: MessageEvent<PlannerWorkerReply>) => {
+      if (worker !== this.worker) return;
       const reply = event.data;
       const waiting = this.pending.get(reply.id);
       if (!waiting) return;
@@ -93,45 +124,81 @@ class WorkerPlanner implements OpticalShiftPlanner {
       if (reply.type === "error") waiting.reject(new Error(reply.message));
       else waiting.resolve(reply);
     };
-    worker.onerror = (event) => this.stop(new Error(event.message || "The OpticalShift planner stopped unexpectedly."));
+    worker.onerror = (event) => {
+      if (worker === this.worker) this.stop(new Error(event.message || "The OpticalShift planner stopped unexpectedly."));
+    };
     this.worker = worker;
+    this.sentPictures.clear();
     return worker;
   }
 
+  /** Stops the worker and fails everything waiting on it. */
   private stop(reason: Error) {
     this.worker?.terminate();
     this.worker = null;
+    this.sentPictures.clear();
     for (const waiting of this.pending.values()) waiting.reject(reason);
     this.pending.clear();
     this.planId = null;
   }
 
-  private request(message: PlannerWorkerRequest, onProgress?: (message: string) => void, transfer: Transferable[] = []): Promise<PlannerWorkerReply> {
+  /** Stops the running plan only: its worker is restarted and any export waiting there is sent again. */
+  private cancelPlan(id: number) {
+    const plan = this.pending.get(id);
+    this.pending.delete(id);
+    this.planId = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.sentPictures.clear();
+    plan?.reject(new Error("superseded"));
+    const others = [...this.pending.values()];
+    if (!others.length) return;
+    const worker = this.start();
+    for (const waiting of others) worker.postMessage(waiting.message);
+  }
+
+  private request(message: PlannerWorkerRequest, onProgress?: (message: string) => void): Promise<PlannerWorkerReply> {
     const worker = this.start();
     return new Promise((resolve, reject) => {
-      this.pending.set(message.id, { resolve, reject, onProgress });
-      worker.postMessage(message, transfer);
+      this.pending.set(message.id, { message, resolve, reject, onProgress });
+      worker.postMessage(message);
     });
+  }
+
+  /** A reference to the picture, with its pixels only when the current worker does not hold them yet. */
+  private picture(data: PictureData): PlannerPicture {
+    let key = this.pictureKeys.get(data.data);
+    if (key === undefined) {
+      key = this.nextPictureKey++;
+      this.pictureKeys.set(data.data, key);
+    }
+    if (this.sentPictures.has(key)) return { key };
+    return { key, image: { width: data.width, height: data.height, data: data.data } };
   }
 
   async plan(inputs: OpticalShiftInputs, onProgress?: (message: string) => void): Promise<OpticalShiftPlan> {
     // Planning is synchronous inside the worker, so an unfinished plan can only be stopped by restarting it.
-    if (this.planId !== null) this.stop(new Error("superseded"));
+    if (this.planId !== null && this.pending.has(this.planId)) this.cancelPlan(this.planId);
+    this.start();
     const id = this.nextId++;
     this.planId = id;
-    const image = (data: ImageData) => ({ width: data.width, height: data.height, data: data.data });
-    const reply = await this.request(
-      { type: "plan", id, front: image(inputs.front), tilt: image(inputs.tilt), tiltRight: inputs.tiltRight ? image(inputs.tiltRight) : null, spools: inputs.spools, widthMm: inputs.widthMm },
-      onProgress
-    );
-    if (this.planId === id) this.planId = null;
-    if (reply.type !== "planned") throw new Error("The OpticalShift planner sent an unexpected reply.");
-    const { plan, warnings, stats } = reply.result;
-    return {
-      plan,
-      warnings,
-      stats: { widthMm: stats.sizeMm[0], heightMm: stats.sizeMm[1], layers: stats.layers, swaps: stats.swaps, grams: stats.grams.model }
-    };
+    try {
+      const front = this.picture(inputs.front);
+      const tilt = this.picture(inputs.tilt);
+      const tiltRight = inputs.tiltRight ? this.picture(inputs.tiltRight) : null;
+      const keep = [front, tilt, tiltRight].filter((p): p is PlannerPicture => !!p).map((p) => p.key);
+      this.sentPictures = new Set(keep);
+      const reply = await this.request({ type: "plan", id, front, tilt, tiltRight, keep, spools: inputs.spools, widthMm: inputs.widthMm }, onProgress);
+      if (reply.type !== "planned") throw new Error("The OpticalShift planner sent an unexpected reply.");
+      const { plan, warnings, stats } = reply.result;
+      return {
+        plan,
+        warnings,
+        stats: { widthMm: stats.sizeMm[0], heightMm: stats.sizeMm[1], layers: stats.layers, swaps: stats.swaps, grams: stats.grams.model }
+      };
+    } finally {
+      if (this.planId === id) this.planId = null;
+    }
   }
 
   render(plan: OpticalShiftPlan, angleDeg: number, side: ViewSide, width: number, height: number): ImageData {
