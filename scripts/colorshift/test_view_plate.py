@@ -375,6 +375,22 @@ class SpoolTests(unittest.TestCase):
         names = [m.getAttribute('value') for m in doc.getElementsByTagName('metadata') if m.getAttribute('key') == 'name']
         self.assertIn('OpticalShift Black & "Dark" <K>', names)
 
+    def test_characters_xml_cannot_hold_are_dropped_from_the_3mf(self):
+        import xml.dom.minidom as md
+        n = self.sp.check(dict(self.OTHER, cyan={'name': 'Blue\x0bTeal\x00', 'hex': '#1090d0', 'td': 4.5}))
+        self.assertEqual(n['cyan']['name'], 'Blue\x0bTeal\x00')
+        plan = dict(self.plan_with(n), title='Plate \x1b\ufffe\ud800one')
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'p.plan.json'
+            p.write_text(json.dumps(plan))
+            vp.write(p, Path(t) / 'p.3mf')
+            with zipfile.ZipFile(Path(t) / 'p.3mf') as z:
+                doc = md.parseString(z.read('Metadata/model_settings.config'))      # raises if malformed
+                md.parseString(z.read('3D/3dmodel.model'))
+        names = [m.getAttribute('value') for m in doc.getElementsByTagName('metadata') if m.getAttribute('key') == 'name']
+        self.assertIn('OpticalShift BlueTeal', names)
+        self.assertIn('Plate one', names)
+
 
 class StubSliceTests(unittest.TestCase):
     def test_slice_matches_and_a_swapped_core_is_caught(self):
