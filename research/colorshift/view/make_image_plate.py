@@ -65,6 +65,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'image'))
+import build_image_plate as bp  # noqa: E402
 import make_view_test as mv  # noqa: E402
 import prep_image as pi  # noqa: E402
 import ribsim as rs  # noqa: E402
@@ -204,6 +205,88 @@ def sheet(columns, title):
     return im
 
 
+LABELS = ('1', '2', '3', '4')                  # --label: front-strip marks the font has (LABELS in planner.ts)
+MAX_CAP_LAYERS = 6                             # --cap-layers: 5 filaments give 5**6 = 15625 cap stacks to search
+MAX_K_UNDER = 5                                # the most black under a cap the planner picks (the through-black check)
+MIN_WIDTH_HINT = 40                            # the bed check suggests widths down to this (mm)
+
+
+def mm(x):
+    """A size in mm for a message: at most one decimal (rounded half up, like toFixed), no trailing '.0'."""
+    from decimal import ROUND_HALF_UP, Decimal
+    s = str(Decimal(x).quantize(Decimal('0.1'), ROUND_HALF_UP))
+    return s[:-2] if s.endswith('.0') else s
+
+
+def bed_size(shell=vp.SHELL):
+    """(x, y) mm of the printable area in the slicer project shell's settings (the 5-slot Kobra X: 260 x 260)."""
+    ps = json.loads((Path(shell) / 'Metadata/project_settings.config').read_text(encoding='utf-8'))
+    pts = [tuple(float(v) for v in p.split('x')) for p in ps['printable_area']]
+    return (max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts))
+
+
+def plate_size(width_mm, aspect, pitch, row_mm):
+    """(pw, ph) mm of the one-panel plate for a top picture of width/height `aspect`, the same geometry as
+    prep_image.prepare and view_plate.layout; None when the width is under one rib period."""
+    n_ribs = int(width_mm // pitch)
+    if n_ribs < 1:
+        return None
+    width = n_ribs * pitch
+    n_rows = max(1, int(round(width / aspect / row_mm)))
+    return 2 * bp.MARGIN + width, 2 * bp.MARGIN + bp.STRIP + n_rows * row_mm
+
+
+def bed_problem(width_mm, aspect, pitch, row_mm, bed):
+    """None if the plate fits the bed (pw <= bed x and ph <= bed y), else what to tell the user: the plate's size
+    and the widest whole-mm width from MIN_WIDTH_HINT up to width_mm whose plate fits."""
+    bx, by = bed
+    fits = lambda size: size is not None and size[0] <= bx and size[1] <= by     # noqa: E731
+    size = plate_size(width_mm, aspect, pitch, row_mm)
+    if size is None or fits(size):
+        return None
+    for w in range(int(width_mm // 1), MIN_WIDTH_HINT - 1, -1):
+        if fits(plate_size(w, aspect, pitch, row_mm)):
+            return (f'The plate would be {mm(size[0])} x {mm(size[1])} mm, larger than the {mm(bx)} x {mm(by)} mm '
+                    f'bed. Use a width of {w} mm or less for this picture.')
+    return 'This picture is too tall for the bed at any width.'
+
+
+def check_args(a):
+    """Refuse options the planner cannot use, before anything is planned or written."""
+    if a.tilt_range_from != 'common' and (a.tilt_range or a.tilt_fit == 'none'):
+        raise SystemExit('--tilt-range-from ends needs the reach fit: not with --tilt-range or --tilt-fit none')
+    if a.rib_beads == 1 and a.tilt_right:
+        raise SystemExit('one-bead ribs have one wall for both sides: same tilt only')
+    if a.label not in LABELS:
+        raise SystemExit(f"--label must be one of {' '.join(LABELS)} (the front-strip font has no others), "
+                         f'not {a.label!r}')
+    if a.tilt_range and not a.tilt_range[1] - a.tilt_range[0] > 2:
+        raise SystemExit(f'--tilt-range {mm(a.tilt_range[0])} {mm(a.tilt_range[1])}: HI must be more than 2 L* above '
+                         'LO, or the tilt image is flattened or turned upside down')
+    rib_w = a.rib_beads * mv.GEOMETRY['bead']
+    if not a.pitch > rib_w:
+        raise SystemExit(f'--pitch {a.pitch} mm leaves no groove beside a {mm(rib_w)} mm rib')
+    if not a.row_mm > 0:
+        raise SystemExit(f'--row-mm must be more than 0, not {a.row_mm}')
+    if a.floor_cells < 1:
+        raise SystemExit(f'--floor-cells must be at least 1, not {a.floor_cells}')
+    if a.k_under is not None and a.k_under < 0:
+        raise SystemExit(f'--k-under must be 0 or more black layers, not {a.k_under}')
+    if not 1 <= a.cap_layers <= MAX_CAP_LAYERS:
+        raise SystemExit(f'--cap-layers must be 1 to {MAX_CAP_LAYERS}, not {a.cap_layers}')
+    top = a.cap_layers + (MAX_K_UNDER if a.k_under is None else a.k_under)
+    if a.rib_layers <= top:
+        raise SystemExit(f'--rib-layers {a.rib_layers} leaves no wall under a {a.cap_layers}-layer cap and up to '
+                         f'{top - a.cap_layers} black layers: use at least {top + 1}')
+    n_ribs = int(a.width_mm // a.pitch)
+    if n_ribs < 1:
+        raise SystemExit(f'width {mm(a.width_mm)} mm is narrower than one {mm(a.pitch)} mm rib period')
+    narrow = vp.front_strip_too_narrow(n_ribs, a.pitch, a.label)
+    if narrow is not None:
+        raise SystemExit(f'{mm(n_ribs * a.pitch)} mm is too narrow for the front-strip marks (the label would overlap '
+                         f'the UP arrow): make the plate at least {mm(narrow)} mm wide')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out', type=Path)
@@ -256,17 +339,18 @@ def main(argv=None):
                     help='keep the optics requests and replies in OUT (oracle-request.json, oracle-response.json, '
                          'oracle-caps-request.json, oracle-caps.json) for golden reference cases; the plan is the same')
     a = ap.parse_args(argv)
-    if a.tilt_range_from != 'common' and (a.tilt_range or a.tilt_fit == 'none'):
-        raise SystemExit('--tilt-range-from ends needs the reach fit: not with --tilt-range or --tilt-fit none')
+    check_args(a)
+    spools = sp.load(a.spools)
+    top_im = pi.load(a.top)
+    too_big = bed_problem(a.width_mm, top_im.size[0] / top_im.size[1], a.pitch, a.row_mm, bed_size())
+    if too_big:
+        raise SystemExit(too_big)
     a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=True)
-    spools = sp.load(a.spools)
 
-    if a.rib_beads == 1 and a.tilt_right:
-        raise SystemExit('one-bead ribs have one wall for both sides: same tilt only')
     over = {k: v for k, v in (('pitch', a.pitch), ('rib_layers', a.rib_layers),
                               ('rib', a.rib_beads * mv.GEOMETRY['bead'])) if v != pi.GEOMETRY[k]}
-    prep = pi.prepare(pi.load(a.top), pi.load(a.tilt), pi.load(a.tilt_right) if a.tilt_right else None, a.width_mm,
+    prep = pi.prepare(top_im, pi.load(a.tilt), pi.load(a.tilt_right) if a.tilt_right else None, a.width_mm,
                       row_mm=a.row_mm, floor_cells=a.floor_cells, **over)
     prep['sources'] = {k: {'name': v.name, 'sha256': hashlib.sha256(v.read_bytes()).hexdigest()}
                        for k, v in (('top', a.top), ('tilt', a.tilt), ('tilt_right', a.tilt_right)) if v}
@@ -365,7 +449,7 @@ def main(argv=None):
                                    'floor_layers': g['floor_layers'], 'bead_layers': g['bead_layers'],
                                    'behind': behinds}))
         if a.keep_oracle_io:
-            req.rename(a.out / 'oracle-caps-request.json')
+            req.replace(a.out / 'oracle-caps-request.json')     # overwrites a kept one on Windows too
             more = mv.run_oracle(a.out / 'oracle-caps-request.json', a.out / 'oracle-caps.json', a.optics_cmd, spools,
                                  a.optics_timeout)
         else:

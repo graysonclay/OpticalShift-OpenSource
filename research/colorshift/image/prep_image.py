@@ -110,6 +110,8 @@ def prepare(top, tilt, tilt_right=None, width_mm=100., height_mm=None, row_mm=1.
     """`geometry` overrides GEOMETRY (pitch, rib, rib_layers ...), e.g. for a spacing sweep."""
     g = dict(GEOMETRY, **geometry, row_mm=row_mm, floor_cells=floor_cells)
     g['n_ribs'] = int(width_mm // g['pitch'])
+    if g['n_ribs'] < 1:
+        raise ValueError(f"width {width_mm} mm is narrower than one {g['pitch']} mm rib period")
     width = g['n_ribs'] * g['pitch']
     aspect_src = top.size[0] / top.size[1]
     if height_mm is None:

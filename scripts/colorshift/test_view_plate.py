@@ -224,6 +224,83 @@ class ImagePlateTests(unittest.TestCase):
         self.assertEqual(mi.front_cap([red, near, black], red, [black, black], 60., 3.), 1)
 
 
+class ImagePlateOptionTests(unittest.TestCase):
+    """make_image_plate.py refuses what it cannot plan or print before it plans or writes anything."""
+
+    def setUp(self):
+        from PIL import Image
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        for name, size in (('wide', (160, 40)), ('square', (100, 100)), ('tall', (40, 120)), ('pole', (20, 200))):
+            im = Image.new('RGB', size, (200, 40, 40))
+            im.paste((20, 20, 20), (0, 0, size[0] // 2, size[1]))
+            im.save(self.d / f'{name}.png')
+        self.out = self.d / 'out'
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_plate(self, *extra, top='wide', out=None):
+        argv = [str(out or self.out), 'T', '--top', str(self.d / f'{top}.png'), '--tilt', str(self.d / 'wide.png'),
+                '--width-mm', '40', '--no-build', *extra]
+        with contextlib.redirect_stdout(io.StringIO()):
+            return mi.main(argv)
+
+    def refused(self, *extra, top='wide'):
+        with self.assertRaises(SystemExit) as e:
+            self.run_plate(*extra, top=top)
+        self.assertFalse(self.out.exists(), 'nothing is written before the options are checked')
+        return str(e.exception)
+
+    def test_bad_options_are_refused_up_front(self):
+        for extra, words in ((['--label', '5'], '--label must be one of 1 2 3 4'),
+                             (['--label', 'U'], '--label must be one of'),
+                             (['--tilt-range', '70', '30'], 'HI must be more than 2 L* above LO'),
+                             (['--tilt-range', '40', '42'], 'HI must be more than 2'),
+                             (['--k-under', '-1'], '--k-under must be 0 or more'),
+                             (['--cap-layers', '0'], '--cap-layers must be 1 to 6'),
+                             (['--cap-layers', '8'], '--cap-layers must be 1 to 6'),
+                             (['--floor-cells', '0'], '--floor-cells must be at least 1'),
+                             (['--rib-layers', '9'], 'leaves no wall'),
+                             (['--rib-layers', '12', '--k-under', '8'], 'use at least 13'),
+                             (['--pitch', '0.8'], 'leaves no groove'),
+                             (['--width-mm', '2'], 'width 2 mm is narrower than one 3 mm rib period'),
+                             (['--width-mm', '18'], '18 mm is too narrow for the front-strip marks')):
+            with self.subTest(extra=extra):
+                self.assertIn(words, self.refused(*extra))
+
+    def test_the_front_strip_check_matches_the_3mf_build(self):
+        # the narrowest width the check allows builds without overlapping marks, one period less does not
+        for label in mi.LABELS:
+            n = round(vp.front_strip_too_narrow(1, 3., label) / 3)
+            self.assertIsNone(vp.front_strip_too_narrow(n, 3., label))
+            self.assertEqual(vp.front_strip_too_narrow(n - 1, 3., label), n * 3.)
+
+    def test_a_plate_larger_than_the_bed_is_refused_with_a_width_that_fits(self):
+        self.assertEqual(mi.bed_size(), (260., 260.))
+        self.assertEqual(self.refused('--width-mm', '100', top='tall'),
+                         'The plate would be 107 x 313 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 83 mm or less for this picture.')
+        # 83 mm (27 ribs, 81 mm wide and 243 mm tall) fits; 84 mm (28 ribs, 252 mm tall) does not
+        self.assertEqual(mi.plate_size(83, 1 / 3, 3., 1.), (89., 259.))
+        self.assertEqual(mi.plate_size(84, 1 / 3, 3., 1.), (92., 268.))
+        self.assertEqual(self.refused('--width-mm', '300', top='wide'),
+                         'The plate would be 308 x 91 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 254 mm or less for this picture.')
+        self.assertEqual(self.refused('--width-mm', '50', top='pole'), 'This picture is too tall for the bed at any width.')
+        self.assertEqual(self.refused('--width-mm', '100', '--row-mm', '.8', top='tall'),
+                         'The plate would be 107 x 312.8 mm, larger than the 260 x 260 mm bed. '
+                         'Use a width of 83 mm or less for this picture.')
+        self.assertIsNone(mi.bed_problem(252, 4., 3., 1., (260, 260)))          # 260 x 79: exactly the bed's width
+        self.assertEqual((mi.mm(313.75), mi.mm(260.), mi.mm(.25), mi.mm(1.04)), ('313.8', '260', '0.3', '1'))
+
+    def test_a_run_into_the_same_folder_overwrites_the_kept_oracle_files(self):
+        first = self.run_plate('--keep-oracle-io')
+        again = self.run_plate('--keep-oracle-io')
+        self.assertEqual(first['panels'], again['panels'])
+        self.assertTrue((self.out / 'oracle-caps-request.json').exists())
+
+
 class SpoolTests(unittest.TestCase):
     """Any spool set: a hex and TD per channel."""
     OTHER = {'name': 'Other set', 'cyan': {'name': 'Cyan', 'hex': '#1090d0', 'td': 4.5},
