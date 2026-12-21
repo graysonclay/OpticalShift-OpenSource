@@ -257,6 +257,8 @@ def check_args(a):
         raise SystemExit('--tilt-range-from ends needs the reach fit: not with --tilt-range or --tilt-fit none')
     if a.rib_beads == 1 and a.tilt_right:
         raise SystemExit('one-bead ribs have one wall for both sides: same tilt only')
+    if a.optics_cmd:
+        mv.optics_timeout(a.optics_timeout)          # a bad --optics-timeout or environment value stops here
     if a.label not in LABELS:
         raise SystemExit(f"--label must be one of {' '.join(LABELS)} (the front-strip font has no others), "
                          f'not {a.label!r}')

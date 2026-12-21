@@ -269,6 +269,7 @@ class ImagePlateOptionTests(unittest.TestCase):
                              (['--rib-layers', '9'], 'leaves no wall'),
                              (['--rib-layers', '12', '--k-under', '8'], 'use at least 13'),
                              (['--pitch', '0.8'], 'leaves no groove'),
+                             (['--optics-cmd', 'provider', '--optics-timeout', '0'], 'more than 0 seconds'),
                              (['--width-mm', '2'], 'width 2 mm is narrower than one 3 mm rib period'),
                              (['--width-mm', '18'], '18 mm is too narrow for the front-strip marks')):
             with self.subTest(extra=extra):
