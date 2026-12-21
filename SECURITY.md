@@ -29,7 +29,7 @@ Include as much of the following as you can:
 ## What to expect
 
 - The maintainer aims to acknowledge your report within 7 days.
-- The maintainer will investigate, tell you whether the report is accepted, and work on a fix. You will hear how it is going at least every 14 days until it is resolved.
+- The maintainer will investigate, tell you whether the report is accepted, and work on a fix. You will hear how it is going until it is resolved.
 - Please give a reasonable window to fix the issue before any public disclosure. Once a fix is released, the advisory credits you unless you ask not to be named.
 
 This is a one-maintainer project, so these are aims, not guarantees.
