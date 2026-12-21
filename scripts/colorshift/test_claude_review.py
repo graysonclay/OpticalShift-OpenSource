@@ -38,7 +38,11 @@ class Reading(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(cr.skipped(path))
         for path in ('app/src/opticalshift/optics.ts', 'research/colorshift/view/optics.py', '.github/workflows/app.yml',
-                     'scripts/colorshift/test_optics.py', 'README.md'):
+                     'scripts/colorshift/test_optics.py', 'README.md',
+                     # code in a folder of generated files is still read
+                     'research/colorshift/view/x-print/evil.py', 'research/colorshift/fixtures/sub/evil.py',
+                     'research/colorshift/source-settingsX/evil.sh', 'app/src/opticalshift/shell/evil.ts',
+                     'app/src/tests/golden/evil.test.ts', 'foo/app/src/opticalshift/shell/a.tsx', 'app/src/tests/golden/x.yml'):
             with self.subTest(path=path):
                 self.assertFalse(cr.skipped(path))
 
