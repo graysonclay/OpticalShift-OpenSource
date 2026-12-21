@@ -36,6 +36,13 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: trusted
           persist-credentials: false
+      # The leak guard as the base branch has it, run on the pull request's files, so a pull request cannot switch the
+      # guard off by editing its own copy. A base-branch copy that predates OPTICALSHIFT_LEAK_ROOT scans its own tree
+      # instead, which passes; the pull request's copy has already scanned the candidate in the step above.
+      - name: Run the base branch's leak guard on the pull request's files
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: OPTICALSHIFT_LEAK_ROOT="$PWD/candidate" python trusted/scripts/colorshift/test_leak_guard.py -v
       - name: Evaluate candidate export against base-branch evaluator
         shell: bash
         run: |
