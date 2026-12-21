@@ -46,7 +46,8 @@ The plate is a one-panel view-test plate, so view_plate.py builds it and view_pl
 Everything this writes is [sim].
 
 usage: make_image_plate.py OUT_DIR NAME --top A.png --tilt B.png [--tilt-right C.png] [--label 1]
-                           [--spools SET.json] [--optics-cmd CMD] [--behind 0.2] [--tilt-fit lightness|none]
+                           [--spools SET.json] [--optics-cmd CMD] [--optics-timeout SECONDS] [--behind 0.2]
+                           [--tilt-fit lightness|none]
                            [--caps front|tilt|top] [--cap-max-l 60] [--cap-free-de 3] [--cap-tilt-weight 1]
                            [--tilt-range-from common|ends]
                            [--keep-oracle-io]
@@ -215,6 +216,8 @@ def main(argv=None):
     ap.add_argument('--spools', type=Path, help='spool set JSON (spools.py): a hex and TD per channel; default '
                     'spools/example-5slot.json')
     ap.add_argument('--optics-cmd', help='external optics provider, run as CMD REQUEST OUT (see OPTICS.md)')
+    ap.add_argument('--optics-timeout', type=float, metavar='SECONDS',
+                    help=f'stop an --optics-cmd provider after this long (default ${mv.OPTICS_TIMEOUT_ENV} or 600)')
     ap.add_argument('--behind', type=float, default=0.2,
                     help='reflectance seen through a rib behind its far face (0 = black)')
     ap.add_argument('--tilt-fit', choices=('lightness', 'none'), default='lightness')
@@ -283,7 +286,7 @@ def main(argv=None):
         'cap_layers': g['cap_layers'], 'floor_layers': g['floor_layers'], 'bead_layers': g['bead_layers'],
         'behind': behinds}))
     oracle_path = a.out / f'{a.name}.oracle.json'
-    oracle = mv.run_oracle(req, oracle_path, a.optics_cmd, spools)
+    oracle = mv.run_oracle(req, oracle_path, a.optics_cmd, spools, a.optics_timeout)
     if a.keep_oracle_io:
         (a.out / 'oracle-response.json').write_bytes(oracle_path.read_bytes())   # NAME.oracle.json gets the caps merged in
         req = a.out / 'oracle-request.tmp.json'         # later requests must not overwrite the kept one
@@ -363,9 +366,10 @@ def main(argv=None):
                                    'behind': behinds}))
         if a.keep_oracle_io:
             req.rename(a.out / 'oracle-caps-request.json')
-            more = mv.run_oracle(a.out / 'oracle-caps-request.json', a.out / 'oracle-caps.json', a.optics_cmd, spools)
+            more = mv.run_oracle(a.out / 'oracle-caps-request.json', a.out / 'oracle-caps.json', a.optics_cmd, spools,
+                                 a.optics_timeout)
         else:
-            more = mv.run_oracle(req, a.out / 'oracle-caps.json', a.optics_cmd, spools)
+            more = mv.run_oracle(req, a.out / 'oracle-caps.json', a.optics_cmd, spools, a.optics_timeout)
             req.unlink()
             (a.out / 'oracle-caps.json').unlink()
         oracle['cap'].update(more['cap'])
@@ -455,7 +459,7 @@ def main(argv=None):
             req.write_text(json.dumps({'floor_targets': [], 'cap_targets': [], 'cap_layers': g['cap_layers'],
                                        'floor_layers': g['floor_layers'], 'bead_layers': g['bead_layers'],
                                        'behind': [a.behind], 'sequences': [list(s) for s in seqs]}))
-            out = mv.run_oracle(req, a.out / 'oracle-columns.json', a.optics_cmd, spools)
+            out = mv.run_oracle(req, a.out / 'oracle-columns.json', a.optics_cmd, spools, a.optics_timeout)
             req.unlink()
             (a.out / 'oracle-columns.json').unlink()
             return dict(zip(seqs, (np.array(v) for v in out['sequences_lin'])))
