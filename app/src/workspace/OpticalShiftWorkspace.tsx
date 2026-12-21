@@ -105,6 +105,7 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
     const timer = window.setTimeout(() => {
       setPlanning(true);
       setPlanError(null);
+      setExportError(null);
       setProgress(null);
       planner
         .plan({ front: pictures.front!.data, tilt: pictures.tilt!.data, tiltRight: pictures.tiltRight?.data, spools, widthMm }, (message) => { if (!cancelled) setProgress(message); })
