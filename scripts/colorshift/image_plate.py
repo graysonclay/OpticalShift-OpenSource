@@ -3,8 +3,9 @@
 Every extruding G-code move is sampled every 0.05 mm. A sample counts toward a cell only if it lies
 inside the cell, clear of its edges (where neighbouring perimeters overlap), so the check reads what
 the slicer lays in the middle of each cap, wall sheet and floor cell. A cell-layer passes when the
-planned filament has the majority of the extrusion there. This checks toolpaths only; colour comes
-from the print.
+planned filament has the majority of the extrusion there. The slice fails when a cell-layer has another
+filament's majority, when under 95% of all cell-layers are sampled, or when any one region (caps, walls,
+floors) has more than 5% of its cell-layers unsampled. This checks toolpaths only; colour comes from the print.
 
 usage: python scripts/colorshift/image_plate.py PLAN.json MODEL.3mf --sliced SLICED.3mf
 (MODEL.layout.json must sit next to MODEL.3mf.)"""
@@ -24,8 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'research/colorshif
 from build_image_plate import STEP, cell_tools, column_edges  # noqa: E402
 
 MIN_SAMPLED = .95     # a slice whose toolpaths cover fewer planned cell-layers than this fails the check
+MAX_REGION_MISSING = .05   # ... and so does one where any region (caps, walls, floors ...) has more unsampled than this
 
 SAMPLE = .05
+UNSUPPORTED = re.compile(r'G(2|3|91)(?![\d.])')     # arcs and relative positioning (G90 / G28 are fine)
 INSET_X = .1
 INSET_Y = .15
 
@@ -43,7 +46,8 @@ def gcode_lines(sliced):
 def extrusion_samples(lines, base, n_layers):
     """(x, y, layer, tool, filament mm) every SAMPLE mm along each extruding move, in bed coordinates.
     Layers count from 0 above the base; moves outside the relief layers are skipped. E must be relative (M83,
-    what Anycubic Slicer Next writes): absolute E (M82) is refused rather than misread or silently dropped."""
+    what Anycubic Slicer Next writes): absolute E (M82) is refused rather than misread or silently dropped, and so
+    are arcs (G2, G3) and relative positioning (G91), which this reads only as straight absolute moves."""
     x = y = 0.
     layer = tool = None
     for line in lines:
@@ -56,6 +60,9 @@ def extrusion_samples(lines, base, n_layers):
             continue
         if line.startswith('M82'):
             raise ValueError('absolute extrusion (M82) is not supported: slice with relative E (M83)')
+        if UNSUPPORTED.match(line):
+            raise ValueError(f'{line.split()[0]} is not supported (arcs or relative moves would be misread): '
+                             'slice without arc fitting and with absolute XY')
         if not line.startswith(('G0 ', 'G1 ')):
             continue
         f = {k: float(v) for k, v in re.findall(r'([XYE])(-?[\d.]+)', line.split(';')[0])}
@@ -132,6 +139,24 @@ def check(plan, layout, lines):
             'by_region': {k: dict(v) for k, v in sorted(stats.items())}, 'first_errors': errors}
 
 
+def failures(report):
+    """Why a check() report fails, or [] when it passes: too few cell-layers sampled over the plate, any region
+    with more than MAX_REGION_MISSING of its cell-layers unsampled (a missing cap is a small share of the plate but
+    all of the cap), or any cell-layer where another filament has the majority."""
+    out = []
+    if report['sampled'] < MIN_SAMPLED * report['cell_layers']:
+        out.append(f"only {report['sampled']} of {report['cell_layers']} cell-layers sampled (need {MIN_SAMPLED:.0%}): "
+                   'the slice is missing relief, misplaced or unreadable')
+    for region, counts in report['by_region'].items():
+        n = counts.get('no samples', 0) + counts.get('planned tool has majority', 0) + counts.get('WRONG tool', 0)
+        if counts.get('no samples', 0) > MAX_REGION_MISSING * n:
+            out.append(f"{region}: {counts['no samples']} of {n} cell-layers have no toolpath "
+                       f'(at most {MAX_REGION_MISSING:.0%} may): the slice is missing part of it')
+    if report['wrong']:
+        out.append(f"{report['wrong']} cell-layers have another filament than planned")
+    return out
+
+
 def summary(lines):
     keys = ('total layer number', 'max_z_height', 'total filament used [g]', 'total filament change',
             'estimated printing time (normal mode)')
@@ -157,11 +182,10 @@ def main(argv=None):
     report = {'physical': 'NOT_RUN', 'plan_sha256': sha(a.plan), 'model_sha256': sha(a.model),
               'sliced_sha256': sha(a.sliced), 'slice': summary(lines), **check(plan, layout, lines)}
     print(json.dumps(report, indent=1))
-    if report['sampled'] < MIN_SAMPLED * report['cell_layers']:
-        print(f"FAIL: only {report['sampled']} of {report['cell_layers']} cell-layers sampled "
-              f"(need {MIN_SAMPLED:.0%}): the slice is missing relief, misplaced or unreadable", file=sys.stderr)
-        return 1
-    return 1 if report['wrong'] else 0
+    bad = failures(report)
+    for why in bad:
+        print(f'FAIL: {why}', file=sys.stderr)
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':

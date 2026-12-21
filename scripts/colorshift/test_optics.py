@@ -1,8 +1,10 @@
 """The open hex + TD optics model (research/colorshift/view/optics.py) and the optics-provider interface."""
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -119,6 +121,78 @@ class OracleTests(unittest.TestCase):
             own = mv.run_oracle(req, Path(d) / 'own.json')
         self.assertEqual(ext, own)
         self.assertEqual(mv.optics_info(own)['model'], optics.MODEL)
+
+
+class ProviderGuardTests(unittest.TestCase):
+    """--optics-cmd: a stale reply is never reused, a hung provider is stopped, and a reply must answer the request."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        self.req = self.d / 'req.json'
+        self.req.write_text(json.dumps(dict(REQUEST, filaments=optics.load_filaments())))
+        self.out = self.d / 'reply.json'
+        self.good = mv.run_oracle(self.req, self.d / 'good.json')
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def provider(self, body):
+        """A provider command that runs `body` with REQUEST and OUT as sys.argv[1:3]."""
+        script = self.d / 'provider.py'
+        script.write_text('import json, shutil, sys, time\nreq, out = sys.argv[1:3]\n' + body + '\n')
+        return f'{Path(sys.executable).as_posix()} {script.as_posix()}'
+
+    def test_a_stale_reply_is_not_reused(self):
+        self.out.write_text(json.dumps(self.good))                  # left by an earlier run
+        with self.assertRaises(SystemExit) as e:
+            mv.run_oracle(self.req, self.out, self.provider('pass'))
+        self.assertIn('wrote no reply', str(e.exception))
+        self.assertFalse(self.out.exists())
+
+    def test_a_provider_that_hangs_is_stopped(self):
+        with self.assertRaises(SystemExit) as e:
+            mv.run_oracle(self.req, self.out, self.provider('time.sleep(30)'), timeout=.5)
+        self.assertIn('longer than 0.5 s', str(e.exception))
+        with mock.patch.dict(os.environ, {mv.OPTICS_TIMEOUT_ENV: '7'}):
+            self.assertEqual(mv.optics_timeout(), 7.)
+            self.assertEqual(mv.optics_timeout(3), 3.)
+        with mock.patch.dict(os.environ, {mv.OPTICS_TIMEOUT_ENV: ''}):
+            self.assertEqual(mv.optics_timeout(), 600.)
+        for bad in ('soon', '0', '-1'):
+            with mock.patch.dict(os.environ, {mv.OPTICS_TIMEOUT_ENV: bad}), self.assertRaises(SystemExit):
+                mv.optics_timeout()
+
+    def test_a_failing_provider_is_reported(self):
+        with self.assertRaises(SystemExit) as e:
+            mv.run_oracle(self.req, self.out, self.provider('sys.exit(3)'))
+        self.assertIn('exit status 3', str(e.exception))
+
+    def test_a_reply_that_does_not_answer_the_request_is_refused(self):
+        good = self.d / 'good.json'
+        self.assertEqual(mv.run_oracle(self.req, self.out, self.provider(f'shutil.copy({str(good)!r}, out)')), self.good)
+        cuts = {'a cap target': "r['cap'].pop('#303030')",
+                'a behind': "r['walls'].pop('0.2')",
+                'the through-black check': "r.pop('cap_through_black_dE00')",
+                'one through-black count': "r['cap_through_black_dE00'].pop('4')",
+                'black_inf': "r.pop('black_inf')",
+                'a pure_top colour': "r['pure_top'].pop('2')",
+                'a floor colour': "r['floor']['#808080']['lin'] = [0.5, 0.5]",
+                'a tool outside the set': "r['floor']['#808080']['stack'] = [7]",
+                'not JSON': None}
+        for what, cut in cuts.items():
+            body = (f"r = json.load(open({str(good)!r}))\n{cut}\njson.dump(r, open(out, 'w'))" if cut
+                    else "open(out, 'w').write('{')")
+            with self.subTest(what), self.assertRaises(SystemExit):
+                mv.run_oracle(self.req, self.out, self.provider(body))
+
+    def test_windows_commands_keep_their_backslashes(self):
+        self.assertEqual(mv.split_command(r'C:\tools\prov.exe --fast', posix=False), [r'C:\tools\prov.exe', '--fast'])
+        self.assertEqual(mv.split_command(r'"C:\Program Files\prov.exe" x', posix=False),
+                         [r'C:\Program Files\prov.exe', 'x'])
+        self.assertEqual(mv.split_command("prov 'a b' c", posix=True), ['prov', 'a b', 'c'])
+        with self.assertRaises(SystemExit):
+            mv.split_command('   ')
 
 
 if __name__ == '__main__':

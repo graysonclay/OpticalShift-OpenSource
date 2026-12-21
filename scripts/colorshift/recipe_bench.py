@@ -10,15 +10,25 @@ def cross_section(meshes,layout,name):
     x,y=layout['tiles'][name]
     return (*section(meshes,layout['oy']+y+12.517),layout['ox']+x)
 
+CAPS=[[2,1,2],[1,1,1],[2,2,2]]
+WALLS=[[0,1,1],[1,1,1],[0,0,0]]
+RECIPES=[(c,w) for w in WALLS for c in CAPS]
+
+def sliced_report(sliced,layout):
+    """The --sliced check on its own: slice metrics, then every planned cap and wall layer of the nine
+    recipes (rectangular.check_layers). Raises ValueError when the slice does not match."""
+    report={'slice':sliced_metrics(sliced,layout)}
+    check_layers(sliced,layout,[(3,.48,27)]*9,RECIPES)
+    report['sliced_sha256']=sha(sliced)
+    return report
+
 def evaluate(model,sliced,reference):
     layout=json.loads(model.with_suffix('.layout.json').read_text())
     meshes=read_meshes(model)
     topology(meshes)
     ref_layout=json.loads(reference.with_suffix('.layout.json').read_text())
     ref_seg,ref_mat,ref_x=cross_section(read_meshes(reference),ref_layout,'T6')
-    caps=[[2,1,2],[1,1,1],[2,2,2]]
-    walls=[[0,1,1],[1,1,1],[0,0,0]]
-    recipes=[(c,w) for w in walls for c in caps]
+    recipes=RECIPES
     report={'physical':'NOT_RUN','model_sha256':sha(model),'reference_sha256':sha(reference),'tiles':{}}
     def wall_mask(segments):
         z=segments[:,:,1].mean(axis=1)
@@ -44,9 +54,7 @@ def evaluate(model,sliced,reference):
             views[angle]=actual.tolist()
         report['tiles'][name]=views
     if sliced:
-        report['slice']=sliced_metrics(sliced,layout)
-        check_layers(sliced,layout,[(3,.48,27)]*9,recipes)
-        report['sliced_sha256']=sha(sliced)
+        report.update(sliced_report(sliced,layout))
     return report
 
 

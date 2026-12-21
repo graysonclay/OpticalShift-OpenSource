@@ -17,6 +17,7 @@ usage: build_image_plate.py <unpacked Kobra X shell dir> <plan.json> <out.3mf> [
 """
 import argparse
 import json
+import re
 import zipfile
 from xml.sax.saxutils import escape
 from collections import defaultdict
@@ -191,13 +192,23 @@ def mesh(boxes):
     return v, t
 
 
+# Characters XML 1.0 cannot hold: C0 controls other than tab, LF and CR, U+FFFE, U+FFFF and lone surrogates
+# (XML_INVALID in app/src/opticalshift/threemf.ts; a Python str holds a surrogate only when it is lone).
+XML_INVALID = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]')
+
+
+def xml_attr(s):
+    """Text for an XML attribute or element: characters XML cannot hold dropped, then &, <, > and " escaped."""
+    return escape(XML_INVALID.sub('', s), {'"': '&quot;'})
+
+
 def write_3mf(plate, size, shell, out, title, names=NAMES, colours=None):
     """One object per used tool in plate.parts (tool t prints from slot t + 1). A tool with no geometry gets no
     object; its slot stays in the project settings, unused. colours: slot hex colours for the slicer (default: the
     shell's)."""
     pw, ph = size
-    title = escape(title, {'"': '&quot;'})
-    names = {t: escape(n, {'"': '&quot;'}) for t, n in names.items()}
+    title = xml_attr(title)
+    names = {t: xml_attr(n) for t, n in names.items()}
     ns = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
           'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
           'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"')
