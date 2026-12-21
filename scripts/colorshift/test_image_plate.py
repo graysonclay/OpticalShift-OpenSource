@@ -65,6 +65,30 @@ class PrepTests(unittest.TestCase):
         # half black, half white across one 3 mm period: linear mean 0.5 is sRGB 188, not 128
         self.assertEqual(hexrgb(spec['targets']['tilt_left'][0][0]), (188, 188, 188))
 
+    def test_high_bit_depth_grey_is_scaled_not_clipped(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as d:
+            for value, want in ((32768, 128), (200, 1), (65535, 255)):
+                png = Path(d) / f'grey{value}.png'
+                Image.fromarray(np.full((4, 6), value, np.uint16)).save(png)
+                with Image.open(png) as im:
+                    self.assertEqual(im.mode, 'I;16')
+                self.assertEqual(prep_image.load(png).getpixel((0, 0)), (want,) * 3)
+        for mode, raw in (('I;16B', '>u2'), ('I', '<i4')):
+            im = Image.frombuffer(mode, (3, 2), np.full((2, 3), 32768, raw).tobytes(), 'raw', mode, 0, 1)
+            self.assertEqual(prep_image.to_rgb(im).getpixel((0, 0)), (128, 128, 128), mode)
+        f = Image.fromarray(np.array([[0., .5, 1., 2.]], np.float32))
+        self.assertEqual(f.mode, 'F')
+        self.assertEqual([prep_image.to_rgb(f).getpixel((x, 0))[0] for x in range(4)], [0, 128, 255, 255])
+
+    def test_palette_with_alpha_is_composited(self):
+        pa = Image.new('PA', (2, 1))
+        pa.putpalette([0, 0, 0] * 256)
+        pa.putpixel((0, 0), (0, 0))                              # palette black, fully transparent
+        pa.putpixel((1, 0), (0, 255))                            # palette black, opaque
+        im = prep_image.to_rgb(pa)
+        self.assertEqual((im.getpixel((0, 0)), im.getpixel((1, 0))), ((255, 255, 255), (0, 0, 0)))
+
     def test_downsampling_is_linear_light(self):
         # a fine black/white checkerboard, 10x the raster resolution: shrinking it must average in linear light
         im = Image.new('RGB', (300, 100))
