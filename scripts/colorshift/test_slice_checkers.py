@@ -47,14 +47,14 @@ class SliceCheckerTests(unittest.TestCase):
         report = rectangular.sliced_report(sliced, layout)
         self.assertEqual(report['slice_sha256'], rectangular.sha(sliced))
         with self.assertRaisesRegex(ValueError, 'missing/wrong material'):
-            rectangular.check_layers(swapped(sliced, self.bad), layout)
+            rectangular.sliced_report(swapped(sliced, self.bad), layout)
 
     def test_cs4_check_layers(self):
         from sweep_rectangles import variants
         sliced, layout = self.archived('cs4-print', 'CS4')
         rectangular.sliced_report(sliced, layout, variants())
         with self.assertRaisesRegex(ValueError, 'missing/wrong material'):
-            rectangular.check_layers(swapped(sliced, self.bad), layout, variants())
+            rectangular.sliced_report(swapped(sliced, self.bad), layout, variants())
 
     def test_cs5_shape_bench_sliced(self):
         shapes = shape_bench.finalists(shape_bench.search())
@@ -71,8 +71,7 @@ class SliceCheckerTests(unittest.TestCase):
         # the controls use tools 0 to 2; swapping the two wall filaments, or a cap and a wall one, is caught
         for a, b in ((0, 1), (1, 2)):
             with self.subTest(swap=(a, b)), self.assertRaisesRegex(ValueError, 'missing/wrong material'):
-                recipe_bench.check_layers(swapped(sliced, self.bad, a, b), layout, [(3, .48, 27)] * 9,
-                                          recipe_bench.RECIPES)
+                recipe_bench.sliced_report(swapped(sliced, self.bad, a, b), layout)
 
 
 if __name__ == '__main__':
