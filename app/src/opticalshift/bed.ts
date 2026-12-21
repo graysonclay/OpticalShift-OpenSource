@@ -4,7 +4,7 @@
 // relief, plate.plateSize for the margins and the front strip), so a portrait or very tall picture is refused here,
 // with the widest width that does fit, instead of allocating a raster metres long and exporting a plate larger than
 // the bed. The bed is the printable area of the Kobra X 5-slot shell the 3MF is written with. A plate fits when
-// pw <= bed x and ph <= bed y (make_image_plate.py has the same rule and message).
+// there is room for it and for the prime tower (placePlate; the Python has the same rule and message).
 import { PREP_GEOMETRY } from "./geometry";
 import { plateSize } from "./plate";
 import { PlanError } from "./planner";
@@ -26,6 +26,29 @@ export function bedSizeMm(settings: { printable_area?: unknown } = shellSettings
 
 export const BED_MM: [number, number] = bedSizeMm();
 
+// The prime tower. Saved at 15, 190 in the archived Kobra X slices (same tower settings), its first-layer brim covers
+// X 7.7 to 52.3, Y 182.7 to 227.8 with 2 filament changes in a layer and X 7.2 to 52.8, Y 183.0 to 242.5 with 3
+// [slicer]. Five filaments need at most 4 changes: about 15 mm deeper and 0.3 mm wider still, not yet seen in a slice.
+// Saved at 12, 190 that is X 3.9 to 50.1, Y 182.7 to 257.5. A plate stays right of TOWER_RIGHT or in front of
+// TOWER_FRONT, about 3 mm clear of it. build_image_plate.py has the same numbers and the same rule.
+export const TOWER_AT: [number, number] = [12, 190];
+const TOWER_RIGHT = 53, TOWER_FRONT = 179.5;
+
+/**
+ * The plate's front left corner on the bed: centred when that clears the prime tower, else moved right or forward,
+ * whichever is the shorter way; null when the plate and the tower do not both fit (build_image_plate.place).
+ */
+export function placePlate(pw: number, ph: number, bed: [number, number] = BED_MM): [number, number] | null {
+  const [bx, by] = bed;
+  if (pw > bx || ph > by) return null;
+  const ox = bx / 2 - pw / 2, oy = by / 2 - ph / 2;
+  if (ox >= TOWER_RIGHT || oy + ph <= TOWER_FRONT) return [ox, oy];
+  const right = TOWER_RIGHT + pw <= bx ? TOWER_RIGHT - ox : Infinity;
+  const forward = ph <= TOWER_FRONT ? oy + ph - TOWER_FRONT : Infinity;
+  if (right === Infinity && forward === Infinity) return null;
+  return right <= forward ? [TOWER_RIGHT, oy] : [ox, TOWER_FRONT - ph];
+}
+
 export type BedOptions = { heightMm?: number; rowMm?: number; bed?: [number, number] };
 
 /** The plate's width and depth (mm) for this print width and front-picture aspect (width / height). */
@@ -43,19 +66,20 @@ export function formatMm(v: number): string {
   return s.endsWith(".0") ? s.slice(0, -2) : s;
 }
 
-/** Why a plate of this width and aspect does not fit the bed, or null when it fits. */
+/** Why a plate of this width and aspect does not fit the bed with the prime tower, or null when it fits. */
 export function bedProblem(widthMm: number, aspect: number, options: BedOptions = {}): string | null {
   const [bx, by] = options.bed ?? BED_MM;
   const fits = (w: number) => {
     const { pw, ph } = plannedPlateSize(w, aspect, options);
-    return pw <= bx && ph <= by;
+    return placePlate(pw, ph, [bx, by]) !== null;
   };
   if (fits(widthMm)) return null;
   const { pw, ph } = plannedPlateSize(widthMm, aspect, options);
+  const bed = `${formatMm(bx)} x ${formatMm(by)} mm bed`;
+  const why = pw > bx || ph > by ? `larger than the ${bed}` : `which leaves no room for the prime tower on the ${bed}`;
   for (let w = Math.floor(widthMm); w >= MIN_WIDTH_MM; w -= 1) {
     if (fits(w)) {
-      return `The plate would be ${formatMm(pw)} x ${formatMm(ph)} mm, larger than the ${formatMm(bx)} x ${formatMm(by)} mm bed. ` +
-        `Use a width of ${w} mm or less for this picture.`;
+      return `The plate would be ${formatMm(pw)} x ${formatMm(ph)} mm, ${why}. Use a width of ${w} mm or less for this picture.`;
     }
   }
   // make_image_plate.bed_problem says the same, word for word.

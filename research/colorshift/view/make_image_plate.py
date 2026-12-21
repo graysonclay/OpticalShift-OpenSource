@@ -16,7 +16,7 @@ test's optics and rib model:
                   clear beads cannot mix two images;
       split tilt: the left and right beads are planned for the left and right images. These clear spools mix
                   them (the view test measures how much).
-  - the tilt image's lightness is stretched into what the walls reach, as before (--tilt-fit none turns it off).
+  - the tilt image's lightness is squeezed into what the walls reach, never stretched (--tilt-fit none turns it off).
     --tilt-range-from says whose reach: common (default) = the most common cap of the top-image-only plan, taken
     before the caps are re-chosen; ends = one range for the whole image, taken after the caps are chosen: the dark
     end is the median darkest-reachable L* of the caps over the tilt image's darkest cells (fit position <= 2%),
@@ -109,21 +109,32 @@ def optics(oracle, behind, beads):
     return mv.Optics(oracle, behind, None, 2) if beads == 2 else OneBead(oracle, behind)
 
 
-def tilt_position(grid):
-    """(Labs per cell, each cell's L* position 0..1 between the image's 1st and 99th percentile L*)."""
+def tilt_labs(grid):
+    """(Labs per cell, the image's 1st and 99th percentile L*)."""
     labs = np.array([[rs.lab(rs.to_lin(h)) for h in row] for row in grid])
     ls = np.sort(labs[..., 0].ravel())
-    a, b = ls[int(.01 * len(ls))], ls[min(len(ls) - 1, int(.99 * len(ls)))]
-    return labs, np.clip((labs[..., 0] - a) / max(b - a, 1e-6), 0, 1)
+    return labs, ls[int(.01 * len(ls))], ls[min(len(ls) - 1, int(.99 * len(ls)))]
+
+
+def tilt_position(grid):
+    """Each cell's L* position 0..1 between the image's 1st and 99th percentile L*."""
+    labs, a, b = tilt_labs(grid)
+    return np.clip((labs[..., 0] - a) / max(b - a, 1e-6), 0, 1)
 
 
 def fit_tilt(grid, lo, hi, mode):
-    """Target Labs per cell. 'lightness' stretches the image's 1st-99th percentile L* into [lo + 1, hi - 1]."""
+    """Target Labs per cell. 'lightness' squeezes the image's 1st-99th percentile L* into [lo + 1, hi - 1]. An image
+    whose range is already narrower than that is never stretched: it keeps its own contrast and moves only as far
+    as it must, so a white tilt image is aimed at the lightest wall and a black one at the darkest."""
+    labs, a, b = tilt_labs(grid)
     if mode == 'none':
-        return np.array([[rs.lab(rs.to_lin(h)) for h in row] for row in grid])
-    labs, t = tilt_position(grid)
+        return labs
     out = labs.copy()
-    out[..., 0] = lo + 1 + t * (hi - lo - 2)
+    if b - a >= hi - lo - 2:
+        out[..., 0] = lo + 1 + np.clip((labs[..., 0] - a) / max(b - a, 1e-6), 0, 1) * (hi - lo - 2)
+    else:
+        move = max(lo + 1 - a, min(hi - 1 - b, 0.))
+        out[..., 0] = np.clip(labs[..., 0] + move, lo + 1, hi - 1)
     return out
 
 
@@ -220,9 +231,7 @@ def mm(x):
 
 def bed_size(shell=vp.SHELL):
     """(x, y) mm of the printable area in the slicer project shell's settings (the 5-slot Kobra X: 260 x 260)."""
-    ps = json.loads((Path(shell) / 'Metadata/project_settings.config').read_text(encoding='utf-8'))
-    pts = [tuple(float(v) for v in p.split('x')) for p in ps['printable_area']]
-    return (max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts))
+    return bp.bed_size(json.loads((Path(shell) / 'Metadata/project_settings.config').read_text(encoding='utf-8')))
 
 
 def plate_size(width_mm, aspect, pitch, row_mm):
@@ -237,17 +246,19 @@ def plate_size(width_mm, aspect, pitch, row_mm):
 
 
 def bed_problem(width_mm, aspect, pitch, row_mm, bed):
-    """None if the plate fits the bed (pw <= bed x and ph <= bed y), else what to tell the user: the plate's size
-    and the widest whole-mm width from MIN_WIDTH_HINT up to width_mm whose plate fits."""
+    """None if the plate fits the bed beside or in front of the prime tower (build_image_plate.place), else what to
+    tell the user: the plate's size and the widest whole-mm width from MIN_WIDTH_HINT up to width_mm that fits."""
     bx, by = bed
-    fits = lambda size: size is not None and size[0] <= bx and size[1] <= by     # noqa: E731
+    fits = lambda size: size is not None and bp.place(*size, bed) is not None     # noqa: E731
     size = plate_size(width_mm, aspect, pitch, row_mm)
     if size is None or fits(size):
         return None
     for w in range(int(width_mm // 1), MIN_WIDTH_HINT - 1, -1):
         if fits(plate_size(w, aspect, pitch, row_mm)):
-            return (f'The plate would be {mm(size[0])} x {mm(size[1])} mm, larger than the {mm(bx)} x {mm(by)} mm '
-                    f'bed. Use a width of {w} mm or less for this picture.')
+            why = (f'larger than the {mm(bx)} x {mm(by)} mm bed' if size[0] > bx or size[1] > by else
+                   f'which leaves no room for the prime tower on the {mm(bx)} x {mm(by)} mm bed')
+            return (f'The plate would be {mm(size[0])} x {mm(size[1])} mm, {why}. '
+                    f'Use a width of {w} mm or less for this picture.')
     return 'This picture is too tall for the bed at any width.'
 
 
@@ -506,7 +517,7 @@ def main(argv=None):
             picks.append(prow)
         wlo, whi, wfit = lo, hi, fitted
         if a.tilt_range_from == 'ends':
-            wlo, whi = ends_range([tilt_position(T[f'tilt_{s}'])[1] for s in sides],
+            wlo, whi = ends_range([tilt_position(T[f'tilt_{s}']) for s in sides],
                                   [[ci for _, ci in row] for row in picks], reach_of)
             wfit = {s: fit_tilt(T[f'tilt_{s}'], wlo, whi, a.tilt_fit) for s in sides}
         cache, walls, costs, chosen = {}, [], [], Counter()

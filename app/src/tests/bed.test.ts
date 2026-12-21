@@ -1,7 +1,7 @@
 // The bed-size check: a plate larger than the Kobra X bed is refused before any raster is allocated, with the
 // widest width that fits. Geometry only, no colours.
 import { describe, expect, it } from "vitest";
-import { BED_MM, bedProblem, bedSizeMm, formatMm, plannedPlateSize } from "../opticalshift/bed";
+import { BED_MM, bedProblem, bedSizeMm, formatMm, placePlate, plannedPlateSize, TOWER_AT } from "../opticalshift/bed";
 import { planOpticalShift } from "../opticalshift/index";
 import { PlanError } from "../opticalshift/planner";
 import shellSettings from "../opticalshift/shell/kobraX5slotProjectSettings.json";
@@ -41,16 +41,37 @@ describe("bed size", () => {
   });
 
   it("refuses a square picture at the widest width, and a plate exactly the bed's size fits", () => {
-    expect(bedProblem(250, 1)).toBe("The plate would be 257 x 265 mm, larger than the 260 x 260 mm bed. Use a width of 245 mm or less for this picture.");
-    expect(plannedPlateSize(245, 1)).toEqual({ pw: 251, ph: 259 });
-    expect(bedProblem(245, 1)).toBeNull();
+    expect(bedProblem(250, 1)).toBe("The plate would be 257 x 265 mm, larger than the 260 x 260 mm bed. Use a width of 200 mm or less for this picture.");
+    expect(plannedPlateSize(200, 1)).toEqual({ pw: 206, ph: 214 });
+    expect(bedProblem(200, 1)).toBeNull();
     expect(bedProblem(245, 1, { bed: [251, 258.5] })).toBe(
-      "The plate would be 251 x 259 mm, larger than the 251 x 258.5 mm bed. Use a width of 242 mm or less for this picture."
+      "The plate would be 251 x 259 mm, larger than the 251 x 258.5 mm bed. Use a width of 191 mm or less for this picture."
     );
     // 84 ribs: 260 mm across, the bed's width exactly
     expect(plannedPlateSize(254, 4).pw).toBe(260);
     expect(bedProblem(254, 4)).toBeNull();
     expect(bedProblem(254, 4, { bed: [259.9, 260] })).not.toBeNull();
+  });
+
+  it("leaves room for the prime tower (test_view_plate's cases)", () => {
+    expect(bedProblem(212, 1)).toBe(
+      "The plate would be 218 x 226 mm, which leaves no room for the prime tower on the 260 x 260 mm bed. Use a width of 200 mm or less for this picture."
+    );
+    // the brim's outline in the archived slices' G-code (tower saved at 15, 190), grown for a fourth filament change
+    const [towerRight, towerFront] = [52.85 + 0.3 + TOWER_AT[0] - 15, 182.69 + TOWER_AT[1] - 190];
+    for (let pw = 20; pw <= 262; pw += 3) {
+      for (let ph = 20; ph <= 262; ph += 3) {
+        const at = placePlate(pw, ph);
+        if (!at) expect((pw > 207 && ph > 179.5) || Math.max(pw, ph) > 260, `${pw} x ${ph}`).toBe(true);
+        else {
+          expect(at[0] >= 0 && at[1] >= 0 && at[0] + pw <= 260 && at[1] + ph <= 260, `${pw} x ${ph} on the bed`).toBe(true);
+          expect(at[0] > towerRight + 2.5 || at[1] + ph < towerFront - 2.5, `${pw} x ${ph} clears the tower`).toBe(true);
+        }
+      }
+    }
+    expect(placePlate(107, 82)).toEqual([76.5, 89]);
+    expect(placePlate(173, 181)).toEqual([53, 39.5]);
+    expect(placePlate(257, 140)).toEqual([1.5, 39.5]);
   });
 
   it("refuses a 1:10 picture at any width, quickly and without allocating its raster", () => {

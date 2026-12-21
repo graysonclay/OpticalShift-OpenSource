@@ -18,7 +18,7 @@ This is an executable rejection gate for the **CS1 Kobra X plate generator and i
 
 ## Run while editing
 
-From the repository root (Python 3.9+):
+From the repository root (Python 3.11 or later):
 
 ```sh
 python3 -m venv .venv-colorshift

@@ -23,7 +23,7 @@ OpticalShift makes FDM prints that show one colour or image straight on and anot
 
 ### Python tools
 
-From the repository root, with Python 3.9 to 3.14 (CI uses 3.11):
+From the repository root, with Python 3.11 to 3.14 (CI runs both ends):
 
 ```sh
 python3 -m venv .venv-colorshift
@@ -37,7 +37,7 @@ Replace the example spool set with your own: a name, hex and TD for each channel
 
 ### App
 
-With Node 22 or later:
+You need Node 22 or later. Node 25 and later no longer come with corepack, so there run `npm install -g corepack` once first. Then:
 
 ```sh
 cd app
@@ -57,13 +57,13 @@ See [app/README.md](app/README.md) for more.
 
 GitHub Actions runs two workflows on pushes and pull requests to main. Their checks are the ones `main` requires:
 
-- **ColorShift regression gate** (`colorshift.yml`): the Python tests on Linux and Windows (Python 3.11) with the plate benchmarks.
-- **OpticalShift app** (`app.yml`): the app's type-check, tests and build on Node 22 and 24.
+- **ColorShift regression gate** (`colorshift.yml`): the Python tests on Linux and Windows (Python 3.11) with the plate benchmarks. The same tests also run on Python 3.14, which `main` does not require.
+- **OpticalShift app** (`app.yml`): the app's type-check, tests and build on Node 22 and 24, and on Node 26, which `main` does not require.
 
 Five more workflows look at pull requests themselves. All but the first run on a schedule from main and never check out or run a pull request's code:
 
 - **Pull request format** (`pr-format.yml`) checks the title and description against [CONTRIBUTING.md](CONTRIBUTING.md). It is advice, not a required check.
-- **Claude review** (`claude-review.yml`) leaves one "Automated review" comment on each open pull request that is not a draft, usually within half an hour. It does not approve or block. It is the only workflow that holds a secret, the Claude API key.
+- **Claude review** (`claude-review.yml`) leaves one "Automated review" comment on each open pull request that is not a draft, usually within a few hours (GitHub starts scheduled jobs late). It does not approve or block. It is the only workflow that holds a secret, the Claude API key.
 - **Model policy** (`model-policy.yml`) labels `blocked-model` and closes a pull request that names a model on [.github/blocked-models.txt](.github/blocked-models.txt). It posts no comment, and leaves every other pull request alone.
 - **CLA** (`cla.yml`) sets the `cla` status on each open pull request: green once every author has posted the sign-off comment from [CLA.md](CLA.md).
 - **Area labels** (`area-labels.yml`) adds `area: ...` labels to open pull requests from the files they change.
@@ -80,4 +80,4 @@ A voluntary donation helps fund open-source Project OpticalShift development and
 
 ## Licence
 
-Copyright (C) 2026 graysonclay. OpticalShift is free and open-source software under the [GNU Affero General Public License v3.0](LICENSE): you may use, study, change and share it, and sell prints made with it. Anyone who distributes it, or a changed version, or runs a changed version as a network service, must release their source under the same licence.
+Copyright (C) 2026 graysonclay. OpticalShift is free and open-source software under the [GNU Affero General Public License v3.0](LICENSE): you may use, study, change and share it, and sell prints made with it. Anyone who distributes it, or a changed version, or runs a changed version as a network service, must release their source under the same licence. The Kobra X slicer settings come from another project: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

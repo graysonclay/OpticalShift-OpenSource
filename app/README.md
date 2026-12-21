@@ -12,7 +12,7 @@ It is a local app that runs in your browser. There is no packaged desktop instal
 
 ## Run it
 
-With Node 22 or later, from this folder:
+You need Node 22 or later. Node 25 and later no longer come with corepack, so there run `npm install -g corepack` once first. Then, from this folder:
 
 ```sh
 corepack pnpm install
@@ -33,9 +33,11 @@ The built app in `dist/` has to be served: opening `dist/index.html` as a file d
 not load its module scripts and planner worker from a `file://` page. Use `corepack pnpm preview`, then open the
 address it prints (http://127.0.0.1:5173).
 
-The plate has to fit the Kobra X bed (260 x 260 mm, from the slicer project the 3MF is written with). The height
-follows the front picture, so a tall picture needs a narrower width; when a plate would be too big, the app says
-so and names the widest width that fits that picture.
+The plate has to fit the Kobra X bed (260 x 260 mm, from the slicer project the 3MF is written with) with room for
+the prime tower at the back left. The app centres the plate when it can and moves it right or forward when the
+tower needs the space, so keep arrange off in the slicer. The height follows the front picture, so a tall picture
+needs a narrower width; when a plate would be too big, the app says so and names the widest width that fits that
+picture (200 mm for a square one).
 
 ## What the preview is
 

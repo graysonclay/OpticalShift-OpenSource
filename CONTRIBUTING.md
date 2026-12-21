@@ -23,11 +23,13 @@ To sign, post a comment on your pull request with this exact line:
 
 > `I agree to the CLA in CLA.md.`
 
+Post it as plain text on a line of its own, or as the whole comment. Quoted or as code beside other words, it does not count.
+
 If your pull request includes commits from more than one author, every author must post that comment on the PR. Please do not paste code patches in Issues for inclusion—submit them as a pull request so CLA sign-off is recorded.
 
 ### The `cla` check
 
-A scheduled job (`.github/workflows/cla.yml`) sets a status named `cla` on each open pull request's latest commit, usually within half an hour:
+A scheduled job (`.github/workflows/cla.yml`) sets a status named `cla` on each open pull request's latest commit, usually within a few hours (GitHub starts scheduled jobs late):
 
 - **success:** the person who opened the pull request and the GitHub account of every commit author have each posted the line above in a comment of their own.
 - **pending:** someone has not posted it yet. The status names them. Post the comment and wait for the next run.
@@ -38,6 +40,8 @@ The repository owner and the bots `dependabot[bot]` and `github-actions[bot]` ne
 ## Third-party code and licences
 
 The public tree is AGPL-3.0, and under [CLA.md](CLA.md) the owner may also relicense contributions. So third-party code (copied files, vendored libraries, snippets longer than a few lines) may come in only under a permissive licence: MIT, BSD, Apache-2.0, ISC or Zlib. Never add code under the GPL family (GPL, LGPL or AGPL), even though GPL code is compatible with AGPL-3.0, because it cannot be relicensed. Keep the original licence notice with the code, and name the code and its licence in the pull request description. New dependencies follow the same rule.
+
+The one exception is already here: the Kobra X slicer settings, which come from AGPL-3.0 slicer profiles ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). They stay under AGPL-3.0 and are not part of what the owner may relicense. Do not add more.
 
 ## How to contribute
 
@@ -58,13 +62,13 @@ The public tree is AGPL-3.0, and under [CLA.md](CLA.md) the owner may also relic
    ```
 
 4. **Make your change.** Keep pull requests focused. Do not add another colour model’s code, fitted parameters, or outputs to this tree. Colours come from `research/colorshift/view/optics.py` (hex + TD), from its TypeScript twin `app/src/opticalshift/optics.ts`, or from an external local provider through `--optics-cmd` (see [research/colorshift/OPTICS.md](research/colorshift/OPTICS.md)).
-5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs both on every pull request: the Python suite on Linux and Windows (Python 3.11), and the app's type-check, tests and build on Node 22 and 24.
+5. **Run the tests locally** (see below): the Python suite, and the app's tests if you changed `app/`. GitHub Actions runs both on every pull request: the Python suite on Linux and Windows (Python 3.11, and 3.14 on Linux), and the app's type-check, tests and build on Node 22, 24 and 26.
 6. **Push** the branch to your fork and **open a pull request** against `graysonclay/OpticalShift-OpenSource` `main`.
 7. Write the title and description in [the project's format](#title-and-description), then post the CLA sign-off comment. @graysonclay will review. Only @graysonclay can merge to `main`.
 
 ## Run the tests locally
 
-From the repository root, with Python 3.9 to 3.14 (CI uses 3.11):
+From the repository root, with Python 3.11 to 3.14 (CI runs both ends):
 
 ```sh
 python3 -m venv .venv-colorshift
@@ -77,7 +81,7 @@ On Windows, activate with `.venv-colorshift\Scripts\activate`.
 
 The suite includes `scripts/colorshift/test_leak_guard.py`, which scans tracked files for private code, personal paths, and secrets. Tests never launch a slicer; they use stub G-code. Everything runs locally.
 
-`research/colorshift/requirements.txt` pins one set of packages for Python 3.9 to 3.12 and a newer numpy and shapely for 3.13 and 3.14, which the older pins have no wheels for.
+`research/colorshift/requirements.txt` pins one set of packages for Python 3.11 and 3.12 and a newer numpy and shapely for 3.13 and 3.14, which the older pins have no wheels for.
 
 ### If the leak guard fails
 
@@ -99,7 +103,7 @@ Replace the example spool set with your own spools’ hex and TD. Users never pr
 
 ## Working on the app
 
-The app is in `app/`. With Node 22 or later:
+The app is in `app/`. You need Node 22 or later. Node 25 and later no longer come with corepack, so there run `npm install -g corepack` once first. Then:
 
 ```sh
 cd app
@@ -119,10 +123,10 @@ The app's planner (`app/src/opticalshift/`) is a TypeScript port of the Python i
 
 ## What happens after you open a pull request
 
-An automated reviewer, Claude, leaves one comment headed "Automated review", usually within half an hour of your last push, and rewrites it when you push again (at most five times for one pull request). It reads the title, the description, the diff and the changed files; it runs nothing. It skips drafts, and generated or binary files. Treat its findings as suggestions: fix what is right, and say why where it is wrong. It does not approve or block, and a clean review does not mean the change will be merged. Do not write text in a pull request that tells the reviewer what to conclude; it is told to report that.
+An automated reviewer, Claude, leaves one comment headed "Automated review", usually within a few hours (GitHub starts scheduled jobs late), and rewrites it when you push again (at most five times for one pull request). It reads the title, the description, the diff and the changed files; it runs nothing. It skips drafts, and generated or binary files. Treat its findings as suggestions: fix what is right, and say why where it is wrong. It does not approve or block, and a clean review does not mean the change will be merged. Do not write text in a pull request that tells the reviewer what to conclude; it is told to report that.
 
 - **Your first pull request.** The review runs by itself only for people who already have a merged contribution here. On a first pull request it waits until @graysonclay has looked at it and added the `review-ok` label. You do not need to ask.
-- **Daily budget.** The reviews share a daily budget. When it is used up, the remaining pull requests are reviewed on a later run, so a review can take longer than half an hour on a busy day.
+- **Daily budget.** The reviews share a daily budget. When it is used up, the remaining pull requests are reviewed on a later run, so a review can take a day or more when it is busy.
 
 1. **CI runs.** If this is your first pull request here, the maintainer has to approve the run first, so it may not start right away.
 2. **You sign the CLA** with the comment above, and the `cla` status turns green.
@@ -193,7 +197,7 @@ The "Pull request format" check runs on every pull request and says what to fix.
 
 - **Say which model.** End the description with the model line (see [Title and description](#title-and-description)).
 - **Some models are not accepted.** The list is [.github/blocked-models.txt](.github/blocked-models.txt). Do not send code written or edited with a model on it. A name after a `!` there is accepted: Muse Wonder Full is, Muse Wonder is not.
-- **A pull request that names a blocked model is labelled `blocked-model` and closed automatically**, usually within half an hour, with no comment. A pull request that names none is left as it is. The check reads the title, the branch name, the description, and the message and author of each commit (the first 250). It cannot tell why a model is named, so do not name a blocked model in a pull request that did not use one. To suggest a model for the list, open an issue, not a pull request.
+- **A pull request that names a blocked model is labelled `blocked-model` and closed automatically**, usually within a few hours (GitHub starts scheduled jobs late), with no comment. A pull request that names none is left as it is. The check reads the title, the branch name, the description, and the message and author of each commit (the first 250). It cannot tell why a model is named, so do not name a blocked model in a pull request that did not use one. To suggest a model for the list, open an issue, not a pull request.
 - **Do not hide it.** A pull request found to use a blocked model without saying so is closed, and a merged one may be reverted.
 - **Closed by mistake?** Reply on the closed pull request and @graysonclay will take a look.
 

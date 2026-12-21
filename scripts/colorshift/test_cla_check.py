@@ -93,12 +93,19 @@ class WhoMustAgree(unittest.TestCase):
 
 class WhatCountsAsAgreeing(unittest.TestCase):
     def test_the_line_on_its_own_counts(self):
-        for body in (cc.SIGN, f'Thanks!\n\n{cc.SIGN}\n', f'> {cc.SIGN}', f'`{cc.SIGN}`', f'  {cc.SIGN}  \r\n'):
+        for body in (cc.SIGN, f'Thanks!\n\n{cc.SIGN}\n', f'> {cc.SIGN}', f'`{cc.SIGN}`', f'  {cc.SIGN}  \r\n',
+                     f'```\n{cc.SIGN}\n```', f'> {cc.SIGN}\n\n{cc.SIGN}',
+                     f'```{cc.SIGN}```', f'> {cc.SIGN}\n>', f'> ```\n> {cc.SIGN}\n> ```', f'<!-- a -->\n{cc.SIGN}',
+                     f'I removed the `<!--` line.\n\n{cc.SIGN}', f'```html\n<!-- x\n```\n{cc.SIGN}'):
             with self.subTest(body=body):
                 self.assertTrue(cc.signs(body))
 
     def test_anything_else_does_not(self):
-        for body in ('', None, 'I agree to the CLA in CLA.md', 'i agree to the cla in cla.md.', f'I do not think {cc.SIGN}',
+        for body in (f'> {cc.SIGN}\n\nI do NOT agree to this. Can I contribute without it?', f'> {cc.SIGN}\nNo.',
+                     f'> To sign, post:\n{cc.SIGN}\n\nI do not agree.',
+                     f'Do I have to post this?\n```\n{cc.SIGN}\n```', f'Is it this line?\n\n`{cc.SIGN}`',
+                     f'Is it this line?\n\n    {cc.SIGN}', f'No thanks.\n<!--\n{cc.SIGN}\n-->', f'<!-- {cc.SIGN}',
+                     '', None, 'I agree to the CLA in CLA.md', 'i agree to the cla in cla.md.', f'I do not think {cc.SIGN}',
                      f'{cc.SIGN} Later.', 'I agree to the CLA.'):
             with self.subTest(body=body):
                 self.assertFalse(cc.signs(body))

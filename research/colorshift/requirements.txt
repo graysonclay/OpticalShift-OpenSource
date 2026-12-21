@@ -1,5 +1,5 @@
-# Python 3.9 to 3.14. Python 3.9 to 3.12 keep the pins CI tests on (3.11). numpy 2.0.2 has no wheels for 3.13 or
-# later, and shapely 2.0.7 none for 3.14, so 3.13 and later get versions that do. On the same machine both sets
+# Python 3.11 to 3.14: Pillow 13 needs 3.11, and Pillow before 13 has known security holes. CI tests both ends.
+# numpy 2.0.2 has no wheels for 3.13 or later, and shapely 2.0.7 none for 3.14, so 3.13 and later get versions that do. On the same machine both sets
 # write byte-identical golden cases (scripts/colorshift/make_app_golden.py).
 numpy==2.0.2; python_version < "3.13"
 numpy==2.5.5; python_version >= "3.13"

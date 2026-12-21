@@ -133,9 +133,13 @@ class CurrentCases(unittest.TestCase):
                     else:
                         self.assertEqual(load(f), load(GOLDEN / 'inputs' / f.name))
 
-    def test_one_case_regenerates_to_the_same_targets_plan_and_3mf(self):
+    def test_every_case_regenerates_to_the_same_targets_plan_and_3mf(self):
+        for key in mg.CASES:
+            with self.subTest(case=key):
+                self.regenerates(key)
+
+    def regenerates(self, key):
         # planned from the committed pictures, so a platform's last-bit differences in drawing them do not matter
-        key = 'a-front-caps'
         c = mg.CASES[key]
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

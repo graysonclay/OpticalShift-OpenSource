@@ -7,16 +7,22 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 ### Added
 
 - Contributor tooling: YAML issue forms (bug, feature, print report) with required fields, questions routed to GitHub Discussions, a scheduled `cla` status check that reads the sign-off comments, automatic `area: ...` labels on pull requests, release-note categories, and this changelog.
-- Docs: how the automated review, the `cla` check, area labels, releases and the leak guard work for contributors, and the licence rule for third-party code (permissive licences only, never GPL-family).
+- Docs: how the automated review, the `cla` check, area labels, releases and the leak guard work for contributors, where the slicer settings come from (`THIRD_PARTY_NOTICES.md`), and the licence rule for third-party code (permissive licences only, never GPL-family).
 
 ### Changed
 
+- The Python tools need Python 3.11 or later, because the pinned Pillow 13 does. CI also tests Python 3.14 and Node 26.
+- The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.
 - The code of conduct is now the Contributor Covenant 2.1, with a route for reports about the maintainer. The security policy names the supported versions and a 7-day acknowledgement aim.
-- Python 3.13 and 3.14 install from wheels: `requirements.txt` keeps the old pins for 3.9 to 3.12 and uses newer numpy and shapely from 3.13.
+- Python 3.13 and 3.14 install from wheels: `requirements.txt` uses newer numpy and shapely from 3.13.
 
 ### Fixed
 
+- Large plates leave room for the prime tower: the plate moves right or forward when it has to, and a width that leaves no room is refused with the widest one that fits (200 mm for a square picture). The tower is saved where all of it is on the bed. [slicer] for the tower's size, from the archived slices; no 5-slot image plate has been sliced yet.
+- A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]
+- The `cla` check no longer takes a sign-off line marked as a quote or as code for an agreement when the comment says anything else.
+- The Python tests re-plan all three golden cases, so a change to the split-tilt planner cannot pass unnoticed.
 - App fixes found in an audit of the app's planner, workspace and build.
 - Python planner and checker fixes found in the same audit, including the G-code checkers and their tests.
 
