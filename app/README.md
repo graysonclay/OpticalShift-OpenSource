@@ -29,6 +29,10 @@ Then open the address it prints (http://127.0.0.1:5173).
 | `corepack pnpm build` | Type-check, then build the app into `dist/` |
 | `corepack pnpm preview` | Serve the built app on 127.0.0.1 |
 
+The plate has to fit the Kobra X bed (260 x 260 mm, from the slicer project the 3MF is written with). The height
+follows the front picture, so a tall picture needs a narrower width; when a plate would be too big, the app says
+so and names the widest width that fits that picture.
+
 ## What the preview is
 
 - **Simulated, not a photo.** Every colour and every view the app shows is [sim]. Only photos of a real print say

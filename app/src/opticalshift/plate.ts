@@ -179,15 +179,20 @@ export function merge(cells: ReturnType<typeof panelCells>): MergedBox[] {
   return boxes;
 }
 
+/** Plate width and depth for a relief of nRibs x nRows (view_plate.layout, no wall tiles). */
+export function plateSize(nRibs: number, pitch: number, nRows: number, rowMm: number, panels = 1): { pw: number; ph: number } {
+  const pwPanel = nRibs * pitch;
+  const GAP = 6.0;
+  const pw = 2 * MARGIN + panels * pwPanel + (panels - 1) * GAP;
+  const ph = 2 * MARGIN + STRIP + nRows * rowMm;
+  return { pw, ph };
+}
+
 /** Plate size and the panel's relief origin (view_plate.layout, one panel, no wall tiles). */
 export function layout(plan: PlanJson): { pw: number; ph: number; origin: [number, number] } {
   const g = plan.geometry;
-  const pwPanel = g.n_ribs * g.pitch;
-  const n = plan.panels.length;
-  const GAP = 6.0;
-  const pw = 2 * MARGIN + n * pwPanel + (n - 1) * GAP;
+  const { pw, ph } = plateSize(g.n_ribs, g.pitch, g.n_rows, g.row_mm, plan.panels.length);
   const yPanels = MARGIN + STRIP;
-  const ph = 2 * MARGIN + STRIP + g.n_rows * g.row_mm;
   return { pw, ph, origin: [MARGIN, yPanels] };
 }
 
