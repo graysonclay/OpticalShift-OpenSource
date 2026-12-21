@@ -12,7 +12,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 - **Pull requests.** Title and description follow `CONTRIBUTING.md`, "Title and description": a conventional-commit title in plain language; a two-sentence gist above the first heading; `## Change`; `## Verification`; then the model line, last. `.github/scripts/pr_format.py` checks it.
 - **One planner, two languages.** `app/src/opticalshift/` is a TypeScript port of the Python image planner and of `optics.py`. Change the planner, the targets or the model in both, then regenerate the golden cases with `scripts/colorshift/make_app_golden.py`. A change to the model's results also changes `optics.MODEL`.
 - **Slicers.** Tests never launch a slicer; they use stub G-code. Every printed plate gets a checker that reads the G-code and confirms the planned filament per region and layer, and a test that proves the checker can fail.
-- **Licence.** AGPL-3.0 (`LICENSE`); never relicense it. Third-party code and new dependencies only under a permissive licence (MIT, BSD, Apache-2.0, ISC, Zlib), never GPL-family (GPL, LGPL, AGPL), because `CLA.md` lets the owner relicense contributions. Keep the licence notice and name the code in the pull request.
+- **Licence.** AGPL-3.0 (`LICENSE`); never relicense it. Third-party code and new dependencies only under a permissive licence (MIT, BSD, Apache-2.0, ISC, Zlib), never GPL-family (GPL, LGPL, AGPL), because `CLA.md` lets the owner relicense contributions. The one exception, the Kobra X slicer settings, is in `THIRD_PARTY_NOTICES.md`; add no other. Keep the licence notice and name the code in the pull request.
 - **Ask the maintainer** before committing, pushing, opening PRs or merging.
 
 ## Layout
@@ -38,10 +38,10 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 
 ## Commands
 
-- Python env: `.venv-colorshift/` (git-ignored), from `research/colorshift/requirements.txt`, on Python 3.9 to 3.14 (CI uses 3.11).
+- Python env: `.venv-colorshift/` (git-ignored), from `research/colorshift/requirements.txt`, on Python 3.11 to 3.14 (CI runs both ends).
 - Tests: `.venv-colorshift/bin/python -m unittest discover -s scripts/colorshift -p 'test_*.py'`.
 - View test: `.venv-colorshift/bin/python research/colorshift/view/make_view_test.py OUT [--spools SET.json] [--optics-cmd CMD]`.
 - Image plate: `.venv-colorshift/bin/python research/colorshift/view/make_image_plate.py OUT NAME --top A.png --tilt B.png [--tilt-right C.png] [--spools SET.json] [--optics-cmd CMD] [--caps front|tilt|top] [--tilt-range-from common|ends]`.
 - Check a slice: `.venv-colorshift/bin/python scripts/colorshift/view_plate_check.py PLAN MODEL --sliced SLICED`.
 - Golden cases: `.venv-colorshift/bin/python scripts/colorshift/make_app_golden.py`.
-- App (Node 22 or later), from `app/`: `corepack pnpm install`, then `corepack pnpm test`, `corepack pnpm typecheck`, `corepack pnpm build`, and `corepack pnpm dev` to run it.
+- App (Node 22 or later; Node 25 and later no longer come with corepack: there, run `npm install -g corepack` once first), from `app/`: `corepack pnpm install`, then `corepack pnpm test`, `corepack pnpm typecheck`, `corepack pnpm build`, and `corepack pnpm dev` to run it.

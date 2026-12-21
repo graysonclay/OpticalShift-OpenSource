@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   app:
-    # GitHub-hosted runner only. Node 22 is the oldest version the app supports; 24 is the current LTS.
+    # GitHub-hosted runner only. Node 22 is the oldest version the app supports; 26 is the current LTS.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        node: ['22', '24', '26']
     defaults:
       run:
         working-directory: app
@@ -34,6 +34,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # pnpm comes from corepack at the version app/package.json pins.
+      # Node 25 and later come without corepack.
+      - if: matrix.node == '26'
+        run: npm install -g corepack@0.37.0
       - run: corepack enable
       - name: Install dependencies from the lockfile
         run: pnpm install --frozen-lockfile
