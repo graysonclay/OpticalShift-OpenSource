@@ -44,7 +44,8 @@ picture (200 mm for a square one).
 - **Simulated, not a photo.** Every colour and every view the app shows is [sim]. Only photos of a real print say
   how a plate looks.
 - **A simple model.** Colours come from the open hex + TD model (`src/opticalshift/optics.ts`): textbook
-  Kubelka-Munk layers. It is not calibrated and not fitted to photos. Gloss, shadows in the grooves, light between
+  Kubelka-Munk layers with a few general constants fitted to photos of flat swatches. It is not calibrated to your
+  spools, and it missed its target on a brand it had not seen (`research/colorshift/OPTICS.md`). Gloss, shadows in the grooves, light between
   ribs and bead shape are not modelled.
 - **Your spools matter.** The app opens with placeholder spool values. Replace each hex and TD with your own
   spool's before you trust a plan.

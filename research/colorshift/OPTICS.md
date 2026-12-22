@@ -3,9 +3,9 @@
 The 5-slot planners (`view/make_view_test.py`, `view/make_image_plate.py`) don't contain a colour model. They ask an
 **optics provider** one or two questions per plate, the *oracle request*, and plan everything from the replies.
 
-- **Default: the open model**, `view/optics.py` (`open-km-td-v2`). Each filament is a Kubelka-Munk layer built from
-  its hex colour and its TD; layers stack with the Stokes adding rule. Every prediction is [sim] and not fitted to
-  photos. The module docstring has the formulas.
+- **Default: the open model**, `view/optics.py` (`open-km-td-v3`). Each filament is a Kubelka-Munk layer built from
+  its hex colour and its TD; layers stack with the Stokes adding rule. Every prediction is [sim]. The module docstring
+  has the formulas, and "Where the constants come from" below says how far to trust them.
 - **Any other model** plugs in with `--optics-cmd "CMD"`. The planner runs `CMD REQUEST.json REPLY.json` and reads
   the reply. The command can be any local program; nothing in this repository calls a network service.
 - **The app** carries the same open model in TypeScript, `app/src/opticalshift/optics.ts`. It answers the same
@@ -72,6 +72,31 @@ Colours are linear sRGB triples (0..1). Stacks are tool indices (slot - 1), bott
 - **Nearest by dE00.** Candidates are shortlisted by Lab distance, then ranked by dE00 against the target.
 - **Ties go to the earlier candidate.** Two candidates with the same distance resolve the same way every time, in
   the Python and in the app.
+
+## Where the constants come from
+
+The seven constants in `open-km-td-v3` are general: the same for every filament, with no table of known spools. They
+were fitted to photos of printed swatch plates in three filament brands, seen straight down. `v2` had no fitted
+constants. Average distance between predicted and photographed colour (dE00, lower is closer), from hex and TD alone:
+
+| Swatches | v2 | v3 formula |
+|---|---|---|
+| Brand 1, constants fitted on brands 2 and 3 | 17.2 | 7.3 |
+| Brand 2, constants fitted on brands 1 and 3 | 12.8 | 9.8 |
+| Brand 3, constants fitted on brands 1 and 2 | 15.0 | 10.2 |
+| **Brand 4, not opened until the constants were frozen** | **14.3** | **13.2** |
+
+**Brand 4 is the fair test, and v3 missed its target there.** The target was at least 2.0 closer with a 95% interval
+below 0; the result was 1.1 closer, with an interval of -2.2 to 0.0. The shape of the formula was chosen after seeing
+all of the first three brands, so those rows flatter it. Three faults are known:
+
+- A thick stack drifts from the filament's own hex: 5 to 16 dE00 for the example spools, most for yellow.
+- TD changes little for a near-white filament, and nothing for `#FFFFFF`.
+- A translucent black looks too solid. The TD 1.2 black in golden case c hides the walls after 3 layers here, where v2
+  needs more than 5, so the "walls show through" warning no longer fires and plans put less black under the caps. No
+  photo has tested which is right. `test_the_translucent_black_case_warns_instead_of_failing` fails because of it.
+
+Nothing here was measured on ribs or walls, or at a tilt.
 
 ## Checks
 

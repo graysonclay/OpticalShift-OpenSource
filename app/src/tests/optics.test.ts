@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { de2000, labV, toHex, toLin } from "../opticalshift/color";
 import { openOracle, opticsInfo, spoolFilaments } from "../opticalshift/oracle";
-import { allStacks, BLACK, kmLayer, LUMA, Model, MODEL, nearest, onBlack, oracle, runStacks, scatteringForTd, TD_TRANSMITTANCE } from "../opticalshift/optics";
+import { allStacks, BLACK, coefficients, Model, MODEL, nearest, onBlack, oracle, runStacks } from "../opticalshift/optics";
 import { EXAMPLE_SPOOLS } from "../opticalshift/spools";
 
 const filaments = spoolFilaments(EXAMPLE_SPOOLS);
@@ -11,19 +11,27 @@ const REQUEST = { floor_targets: ["#808080", "#d04070", "#f2f2f2"], cap_targets:
 const thick = (tool: number, n: number) => new Array<number>(n).fill(tool);
 
 describe("the open layer model", () => {
-  it("shows a filament's hex through a thick stack", () => {
+  it("follows the documented formula", () => {
+    const white = coefficients([1, 1, 1], 3);
+    white.k.forEach((v) => expect(v).toBeCloseTo(0.001, 12));
+    expect(white.s).toBeCloseTo(0.85 + 2.2, 12);
+    const { k, s } = coefficients([0, 0.5, 1], 10);
+    [1.05 * -Math.log(0.01) + 0.001, 1.05 * -Math.log(0.505) + 0.001, 0.001].forEach((v, c) => expect(k[c]).toBeCloseTo(v, 12));
+    expect(s).toBeCloseTo(0.85, 12);
+    expect((coefficients([0, 0.5, 1], 20).k[0] - 0.001) / (k[0] - 0.001)).toBeCloseTo(0.5 ** 0.24, 12);
+    expect(() => coefficients([0.5, 0.5, 0.5], 0)).toThrow(/TD must be positive/);
+  });
+
+  // Not goals: these pin two known faults, so a change that makes them worse is noticed.
+  it("known fault: a thick stack drifts from the filament's hex", () => {
     filaments.forEach((f, t) => {
-      expect(de2000(labV(model.predict(thick(t, 1000), [0, 0, 0])), labV(toLin(f.hex))), f.name).toBeLessThan(1.5);
+      expect(de2000(labV(model.predict(thick(t, 1000), [0, 0, 0])), labV(toLin(f.hex))), f.name).toBeLessThan(16);
     });
   });
 
-  it("lets the set share of light through a layer TD thick", () => {
-    for (const f of filaments) {
-      const rInf = toLin(f.hex);
-      const { t } = kmLayer(rInf, scatteringForTd(rInf, f.td), f.td);
-      expect(LUMA[0] * t[0] + LUMA[1] * t[1] + LUMA[2] * t[2]).toBeCloseTo(TD_TRANSMITTANCE, 6);
-    }
-    expect(() => scatteringForTd([0.5, 0.5, 0.5], 0)).toThrow(/TD must be positive/);
+  it("known fault: TD does nothing for pure white", () => {
+    const m = new Model([{ hex: "#ffffff", td: 2 }, { hex: "#ffffff", td: 6 }]);
+    expect(m.t[0]).toEqual(m.t[1]);
   });
 
   it("conserves energy, and a lower TD is more opaque", () => {

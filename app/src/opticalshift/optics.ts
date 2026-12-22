@@ -1,17 +1,20 @@
 // Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
-// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v2"), function for function.
+// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v3"), function for function.
 //
-// Every colour this predicts is [sim]. It is a simple textbook model, not a calibrated one; photos of real prints
-// are the only evidence that counts.
+// Every colour this predicts is [sim]. The formula is textbook optics; seven general constants are set from photos of
+// printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
 //
-// A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory):
-//   - its hex colour is the colour of a thick, opaque piece. In linear sRGB that is R_inf per channel, which
-//     fixes the absorption/scattering ratio K/S = (1 - R_inf)^2 / (2 R_inf);
-//   - its TD ("transmission distance", mm) sets how fast light dies out: S is chosen so a layer TD mm thick lets
-//     through TD_TRANSMITTANCE of the light (luminance-weighted).
+// A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory). With h its hex colour
+// in linear sRGB, per channel, and TD its "transmission distance" in mm:
+//   - absorption per mm:  K = ABSORB * A * (TD_REF / TD)^TD_POWER + ABSORB_MIN,  A = -ln(HEX_FLOOR + (1 - HEX_FLOOR) h).
+//     The floor is there because a hex channel of 0 only means the colour is outside sRGB;
+//   - scattering per mm:  S = SCATTER + WHITE_SCATTER * min(h),  the same for all three channels. White pigment
+//     scatters far more than dyes do.
 // A layer d mm thick then has the closed-form reflectance r and transmittance t:
 //     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
 //     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
+// Known faults: a thick stack does not return to the filament's hex (up to 16 dE00 away for the example spools), and TD
+// acts through absorption only, so it changes little for a near-white filament and nothing for #FFFFFF.
 // Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 // Stacks are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 // Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
@@ -20,25 +23,36 @@ import type { OracleRequest, OracleResponse, OracleStack, OracleWalls } from "./
 import { pyRepr, pyRound } from "./pyfloat";
 import { formatG } from "./spools";
 
-export const MODEL = "open-km-td-v2";
+export const MODEL = "open-km-td-v3";
 export const LAYER = 0.08; // mm per printed layer
-export const TD_TRANSMITTANCE = 0.05; // a layer TD mm thick lets this much light through (a model convention)
-export const LUMA: Vec3 = [0.2126, 0.7152, 0.0722];
-const R_MIN = 1e-3; // keeps K/S finite for pure black and pure white
-const R_MAX = 0.995;
+// General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
+const HEX_FLOOR = 0.01; // light a hex channel of 0 still stands for
+const ABSORB = 1.05; // per mm, for A = 1 at TD_REF
+const ABSORB_MIN = 0.001; // per mm; keeps pure white finite
+const TD_REF = 10; // mm
+const TD_POWER = 0.24;
+const SCATTER = 0.85; // per mm, any filament
+const WHITE_SCATTER = 2.2; // per mm, added for a white one
 /** Tool index of the black filament in a 5-slot set (slot 4). */
 export const BLACK = 3;
 const SHORTLIST = 24;
 
 export type Filament = { name?: string; hex: string; td: number };
 
+/** Absorption (per channel) and scattering, both per mm, of a filament with linear hex colour `h` and TD `td` mm. */
+export function coefficients(h: ArrayLike<number>, td: number): { k: Vec3; s: number } {
+  if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
+  const scale = (TD_REF / td) ** TD_POWER;
+  const absorb = (v: number) => -ABSORB * Math.log(HEX_FLOOR + (1 - HEX_FLOOR) * v) * scale + ABSORB_MIN;
+  return { k: [absorb(h[0]), absorb(h[1]), absorb(h[2])], s: SCATTER + WHITE_SCATTER * Math.min(h[0], h[1], h[2]) };
+}
+
 /** Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick. */
-export function kmLayer(rInf: ArrayLike<number>, s: number, d: number): { r: Vec3; t: Vec3 } {
+export function kmLayer(k: ArrayLike<number>, s: number, d: number): { r: Vec3; t: Vec3 } {
   const r: Vec3 = [0, 0, 0];
   const t: Vec3 = [0, 0, 0];
   for (let c = 0; c < 3; c += 1) {
-    const ri = Math.min(Math.max(rInf[c], R_MIN), R_MAX);
-    const a = 1 + (1 - ri) ** 2 / (2 * ri);
+    const a = 1 + k[c] / s;
     const b = Math.sqrt(a * a - 1);
     const x = b * s * d;
     // the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
@@ -51,20 +65,6 @@ export function kmLayer(rInf: ArrayLike<number>, s: number, d: number): { r: Vec
   return { r, t };
 }
 
-/** S (per mm) such that a layer `td` mm thick transmits TD_TRANSMITTANCE of the light (luminance). */
-export function scatteringForTd(rInf: ArrayLike<number>, td: number): number {
-  if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
-  let lo = Math.log(1e-6);
-  let hi = Math.log(1e6);
-  for (let i = 0; i < 200; i += 1) {
-    const mid = (lo + hi) / 2;
-    const { t } = kmLayer(rInf, Math.exp(mid), td);
-    if (LUMA[0] * t[0] + LUMA[1] * t[1] + LUMA[2] * t[2] > TD_TRANSMITTANCE) lo = mid;
-    else hi = mid;
-  }
-  return Math.exp((lo + hi) / 2);
-}
-
 /** Per-layer r and t of each filament. */
 export class Model {
   readonly r: Vec3[] = [];
@@ -75,8 +75,8 @@ export class Model {
     readonly layer = LAYER
   ) {
     for (const f of filaments) {
-      const rInf = toLin(f.hex);
-      const { r, t } = kmLayer(rInf, scatteringForTd(rInf, Number(f.td)), layer);
+      const { k, s } = coefficients(toLin(f.hex), Number(f.td));
+      const { r, t } = kmLayer(k, s, layer);
       this.r.push(r);
       this.t.push(t);
     }
@@ -289,7 +289,6 @@ export function oracle(request: OracleRequest, filaments: readonly Filament[], m
     optics: {
       model: MODEL,
       layer_mm: LAYER,
-      td_transmittance: TD_TRANSMITTANCE,
       viewing: "top",
       tools: filaments.map((f, i) => `${f.name ?? i} ${f.hex} TD ${formatG(Number(f.td))}`)
     },
