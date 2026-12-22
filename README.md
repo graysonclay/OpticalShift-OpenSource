@@ -74,6 +74,10 @@ Releases are tagged `vX.Y.Z` on main; see [CHANGELOG.md](CHANGELOG.md) and "Rele
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the tests, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
 
+## CMYKForge
+
+Project OpticalShift comes from [CMYKForge](https://cmykforge.org). CMYKForge 1.0 turns photos into full-colour 3D prints on multi-material FDM printers. It runs on Windows, macOS and Linux. A Personal licence is $35.
+
 ## Support
 
 A voluntary donation helps fund open-source Project OpticalShift development and CI hardware: [donate via Stripe](https://donate.stripe.com/cNi14na680mLbJb7ngdIA0e). A donation includes no licence. OpticalShift remains available under AGPL-3.0.
