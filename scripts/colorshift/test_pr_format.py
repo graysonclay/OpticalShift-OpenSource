@@ -53,6 +53,14 @@ class Description(unittest.TestCase):
         self.assertEqual(pf.body_problems(BODY.replace('\n', '\r\n')), [])
         # a tool's own signature may come after the model line, and extra sections are fine
         self.assertEqual(pf.body_problems(BODY + '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'), [])
+        cursor_footer = (
+            '\n<div><a href="https://cursor.com/agents/example">'
+            '<img alt="Open in Web" src="https://cursor.com/assets/images/open-in-web-dark.png"></a></div>\n'
+        )
+        self.assertEqual(pf.body_problems(BODY + cursor_footer), [])
+        wrapped = ('<!-- CURSOR_AGENT_PR_BODY_BEGIN -->\n' + BODY +
+                   '<!-- CURSOR_AGENT_PR_BODY_END -->\n' + cursor_footer)
+        self.assertEqual(pf.body_problems(wrapped), [])
         self.assertEqual(pf.body_problems(BODY.replace('## Verification', '## Before and after\n\nA table.\n\n## Verification')), [])
 
     def test_a_heading_inside_a_code_fence_is_text(self):
