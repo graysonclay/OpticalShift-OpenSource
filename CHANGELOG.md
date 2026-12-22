@@ -11,6 +11,8 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- The README now has a short CMYKForge section, with a link to https://cmykforge.org, so visitors can reach CMYKForge 1.0.
+- The pull request format check ignores a trailing HTML signature after the model line.
 - The Python tools need Python 3.11 or later, because the pinned Pillow 13 does. CI also tests Python 3.14 and Node 26.
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.

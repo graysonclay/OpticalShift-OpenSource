@@ -24,6 +24,7 @@ MODEL_LINE = re.compile(r'^(Written with \S.* in \S.*\.|No AI model was used\.)$
 # A review bot may add its own block to the description, between a pair of comments like these. It is not the author's.
 BOT_BLOCK = re.compile(r'<!-- This is an auto-generated comment\b.*?<!-- end of auto-generated comment\b.*?-->', re.S)
 FOOTER = re.compile(r'^\W*Generated with \[')        # a tool's own signature may follow the model line
+HTML_LINE = re.compile(r'^<')                        # a trailing HTML badge, such as a Cursor agent footer
 
 
 def title_problems(title):
@@ -66,7 +67,7 @@ def split(text):
 def body_problems(body):
     text = re.sub(r'<!--.*?-->', '', BOT_BLOCK.sub('', body or ''), flags=re.S).replace('\r\n', '\n')
     lines = text.rstrip().split('\n')
-    while lines and (not lines[-1].strip() or FOOTER.match(lines[-1].strip())):
+    while lines and (not lines[-1].strip() or FOOTER.match(lines[-1].strip()) or HTML_LINE.match(lines[-1].strip())):
         lines.pop()
     last = lines[-1].strip() if lines else ''
     has_model = bool(MODEL_LINE.match(last)) and last != 'Written with MODEL in TOOL.'      # the template's own words
