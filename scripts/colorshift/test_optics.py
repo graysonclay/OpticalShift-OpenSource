@@ -25,27 +25,28 @@ class LayerModelTests(unittest.TestCase):
         self.model = optics.Model(self.filaments)
 
     def test_coefficients_follow_the_documented_formula(self):
-        k, s = optics.coefficients(np.array([1., 1., 1.]), 3.)
-        self.assertTrue(np.allclose(k, .001))
-        self.assertAlmostEqual(s, .85 + 2.2)
         k, s = optics.coefficients(np.array([0., .5, 1.]), 10.)
-        self.assertTrue(np.allclose(k, [1.05 * -np.log(.01) + .001, 1.05 * -np.log(.505) + .001, .001]))
-        self.assertAlmostEqual(s, .85)
-        k20, _ = optics.coefficients(np.array([0., .5, 1.]), 20.)
-        self.assertTrue(np.allclose((k20 - .001)[:2] / (k - .001)[:2], .5 ** .24))
+        self.assertTrue(np.allclose(s, [.21, .21 + .65, .21 + 1.3]))
+        self.assertTrue(np.allclose(k / s, [.96 ** 2 / .08, .48 ** 2 / 1.04, .015 ** 2 / 1.97]))
+        self.assertTrue(np.allclose(optics.coefficients(np.ones(3), 10.)[1], .21 + 8 + 1.3))
+        k4, s4 = optics.coefficients(np.array([0., .5, 1.]), 2.5)       # a quarter of the TD, twice the K and S
+        self.assertTrue(np.allclose(k4, 2 * k) and np.allclose(s4, 2 * s))
         for bad in (0., -1.):
             with self.assertRaises(ValueError):
                 optics.coefficients(np.array([.5, .5, .5]), bad)
 
-    def test_known_fault_a_thick_stack_drifts_from_the_hex(self):
-        """Not a goal: this pins how far the drift goes, so a change that makes it worse is noticed."""
+    def test_a_thick_stack_shows_the_filament_hex_and_the_surface_shine(self):
         for t, f in enumerate(self.filaments):
             thick = self.model.predict([t] * 1000, np.zeros(3))
-            self.assertLess(float(rs.de2000(rs.lab(thick), rs.lab(rs.to_lin(f['hex'])))), 16., f)
+            want = np.minimum(optics.SHINE + (1 - optics.SHINE) * rs.to_lin(f['hex']), optics.R_MAX)
+            self.assertLess(float(np.abs(thick - want).max()), 1e-6, f)
+            if t != optics.BLACK:
+                self.assertLess(float(rs.de2000(rs.lab(thick), rs.lab(rs.to_lin(f['hex'])))), 3., f)
 
-    def test_known_fault_td_does_nothing_for_pure_white(self):
-        m = optics.Model([{'hex': '#ffffff', 'td': 2.}, {'hex': '#ffffff', 'td': 6.}])
-        self.assertTrue(np.array_equal(m.t[0], m.t[1]))
+    def test_a_lower_td_is_more_opaque_for_every_colour(self):
+        for h in ('#ffffff', '#000000', '#ffff00', '#808080'):
+            t = optics.Model([{'hex': h, 'td': td} for td in (.05, 1., 6., 20.)]).t
+            self.assertTrue(np.all(np.diff(t, axis=0) > 0), h)
 
     def test_layers_conserve_energy_and_get_more_opaque_with_lower_td(self):
         self.assertTrue(np.all(self.model.r + self.model.t <= 1 + 1e-12))

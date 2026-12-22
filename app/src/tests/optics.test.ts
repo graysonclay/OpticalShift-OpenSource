@@ -12,26 +12,24 @@ const thick = (tool: number, n: number) => new Array<number>(n).fill(tool);
 
 describe("the open layer model", () => {
   it("follows the documented formula", () => {
-    const white = coefficients([1, 1, 1], 3);
-    white.k.forEach((v) => expect(v).toBeCloseTo(0.001, 12));
-    expect(white.s).toBeCloseTo(0.85 + 2.2, 12);
     const { k, s } = coefficients([0, 0.5, 1], 10);
-    [1.05 * -Math.log(0.01) + 0.001, 1.05 * -Math.log(0.505) + 0.001, 0.001].forEach((v, c) => expect(k[c]).toBeCloseTo(v, 12));
-    expect(s).toBeCloseTo(0.85, 12);
-    expect((coefficients([0, 0.5, 1], 20).k[0] - 0.001) / (k[0] - 0.001)).toBeCloseTo(0.5 ** 0.24, 12);
+    [0.21, 0.21 + 0.65, 0.21 + 1.3].forEach((v, c) => expect(s[c]).toBeCloseTo(v, 12));
+    [0.96 ** 2 / 0.08, 0.48 ** 2 / 1.04, 0.015 ** 2 / 1.97].forEach((v, c) => expect(k[c] / s[c]).toBeCloseTo(v, 10));
+    coefficients([0, 0.5, 1], 2.5).s.forEach((v, c) => expect(v).toBeCloseTo(2 * s[c], 12));
     expect(() => coefficients([0.5, 0.5, 0.5], 0)).toThrow(/TD must be positive/);
   });
 
-  // Not goals: these pin two known faults, so a change that makes them worse is noticed.
-  it("known fault: a thick stack drifts from the filament's hex", () => {
+  it("shows a filament's hex through a thick stack, and black with its surface shine", () => {
     filaments.forEach((f, t) => {
-      expect(de2000(labV(model.predict(thick(t, 1000), [0, 0, 0])), labV(toLin(f.hex))), f.name).toBeLessThan(16);
+      const lin = model.predict(thick(t, 1000), [0, 0, 0]);
+      if (t === BLACK) expect(lin[0]).toBeCloseTo(0.04 + 0.96 * toLin(f.hex)[0], 6);
+      else expect(de2000(labV(lin), labV(toLin(f.hex))), f.name).toBeLessThan(3);
     });
   });
 
-  it("known fault: TD does nothing for pure white", () => {
-    const m = new Model([{ hex: "#ffffff", td: 2 }, { hex: "#ffffff", td: 6 }]);
-    expect(m.t[0]).toEqual(m.t[1]);
+  it("is more opaque at a lower TD, for white too", () => {
+    const m = new Model([2, 6].map((td) => ({ hex: "#ffffff", td })));
+    expect(m.t[0][0]).toBeLessThan(m.t[1][0]);
   });
 
   it("conserves energy, and a lower TD is more opaque", () => {

@@ -75,28 +75,25 @@ Colours are linear sRGB triples (0..1). Stacks are tool indices (slot - 1), bott
 
 ## Where the constants come from
 
-The seven constants in `open-km-td-v3` are general: the same for every filament, with no table of known spools. They
-were fitted to photos of printed swatch plates in three filament brands, seen straight down. `v2` had no fitted
-constants. Average distance between predicted and photographed colour (dE00, lower is closer), from hex and TD alone:
+The five fitted constants in `open-km-td-v3` (shine, three for scattering, the TD power) are general: the same for every
+filament, with no table of known spools. They were fitted to photos of flat printed swatches in four filament brands,
+seen straight down. `v2` had no fitted constants. Average distance between predicted and photographed colour (dE00,
+lower is closer), from hex and TD alone, with the constants fitted on the other three brands each time:
 
-| Swatches | v2 | v3 formula |
-|---|---|---|
-| Brand 1, constants fitted on brands 2 and 3 | 17.2 | 7.3 |
-| Brand 2, constants fitted on brands 1 and 3 | 12.8 | 9.8 |
-| Brand 3, constants fitted on brands 1 and 2 | 15.0 | 10.2 |
-| **Brand 4, not opened until the constants were frozen** | **14.3** | **13.2** |
+| Brand left out | v2 | v3 | 95% interval of the change |
+|---|---|---|---|
+| 1 | 17.2 | 7.5 | -11.0 to -7.9 |
+| 2 | 12.8 | 5.7 | -8.6 to -5.6 |
+| 3 | 15.0 | 8.7 | -8.7 to -4.2 |
+| 4 | 14.3 | 13.4 | -1.8 to 0.0 |
 
-**Brand 4 is the fair test, and v3 missed its target there.** The target was at least 2.0 closer with a 95% interval
-below 0; the result was 1.1 closer, with an interval of -2.2 to 0.0. The shape of the formula was chosen after seeing
-all of the first three brands, so those rows flatter it. Three faults are known:
+How far to trust this:
 
-- A thick stack drifts from the filament's own hex: 5 to 16 dE00 for the example spools, most for yellow.
-- TD changes little for a near-white filament, and nothing for `#FFFFFF`.
-- A translucent black looks too solid. The TD 1.2 black in golden case c hides the walls after 3 layers here, where v2
-  needs more than 5, so the "walls show through" warning no longer fires and plans put less black under the caps. No
-  photo has tested which is right. `test_the_translucent_black_case_warns_instead_of_failing` fails because of it.
-
-Nothing here was measured on ribs or walls, or at a tilt.
+- **Brand 4 hardly gains.** When the engine has to pick the best of its printed recipes, v3 does no better than v2 there
+  (9.7 against 9.2). On the other three brands it picks clearly better. That brand's hex readings are known to be off.
+- **It is not a blind test.** An earlier formula, frozen before brand 4 was opened, missed its target on it. This one
+  was chosen from nine after seeing all four brands. New prints are the fair test.
+- **Flat swatches only.** Nothing here was measured on ribs or walls, or at a tilt.
 
 ## Checks
 

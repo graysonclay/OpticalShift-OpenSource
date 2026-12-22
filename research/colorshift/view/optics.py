@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
 
-Every colour this predicts is [sim]. The formula is textbook optics; seven general constants are set from photos of
+Every colour this predicts is [sim]. The formula is textbook optics; five general constants are set from photos of
 printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
 
 The model
 ---------
 A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory). With h its hex colour in
 linear sRGB, per channel, and TD its "transmission distance" in mm as filament makers and HueForge users quote it:
-  - absorption per mm:  K = ABSORB * A * (TD_REF / TD)^TD_POWER + ABSORB_MIN,  A = -ln(HEX_FLOOR + (1 - HEX_FLOOR) h).
-    A dark channel absorbs more, and so does a low TD. The floor is there because a hex channel of 0 only means the
-    colour is outside sRGB, not that the plastic returns no light;
-  - scattering per mm:  S = SCATTER + WHITE_SCATTER * min(h),  the same for all three channels. White pigment scatters
-    far more than dyes do, and the lowest channel is what tells a pale filament from a saturated one.
+  - a thick piece reflects R_inf = SHINE + (1 - SHINE) h, at most R_MAX. That is the hex colour plus the light any
+    plastic surface returns, so black never prints darker than about L* 24. It fixes K/S = (1 - R_inf)^2 / (2 R_inf);
+  - scattering per mm:  S = (SCATTER + WHITE_SCATTER * min(h) + HUE_SCATTER * h) * (TD_REF / TD)^TD_POWER.  White
+    pigment scatters far more than dyes do, and the lowest channel tells a pale filament from a saturated one.
 A layer d mm thick then has the closed-form Kubelka-Munk reflectance r and transmittance t:
     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
-Known faults: a thick stack does not return to the filament's hex (up to 16 dE00 away for the example spools), and TD acts
-through absorption only, so it changes little for a near-white filament and nothing for #FFFFFF.
+TD acts as a thickness: K and S both grow by (TD_REF / TD)^TD_POWER, so a higher TD is always more see-through.
 Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 Stacks here are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
@@ -51,13 +49,13 @@ import ribsim as rs  # noqa: E402
 MODEL = 'open-km-td-v3'
 LAYER = 0.08                 # mm per printed layer
 # General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
-HEX_FLOOR = 0.01             # light a hex channel of 0 still stands for
-ABSORB = 1.05                # per mm, for A = 1 at TD_REF
-ABSORB_MIN = 0.001           # per mm; keeps pure white finite
+SHINE = 0.04                 # light the surface returns whatever is under it
+R_MAX = 0.985                # keeps K/S above 0 for pure white
+SCATTER = 0.21               # per mm at TD_REF, any filament
+WHITE_SCATTER = 8.           # per mm at TD_REF, added for a white one
+HUE_SCATTER = 1.3            # per mm at TD_REF, added in the channels a filament reflects
 TD_REF = 10.                 # mm
-TD_POWER = 0.24
-SCATTER = 0.85               # per mm, any filament
-WHITE_SCATTER = 2.2          # per mm, added for a white one
+TD_POWER = 0.5
 DEFAULT_FILAMENTS = HERE.parent / 'spools' / 'example-5slot.json'
 CHANNELS = ('cyan', 'magenta', 'yellow', 'black', 'white')      # slot order of a spool set (spools.py)
 BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
@@ -72,12 +70,13 @@ def load_filaments(path=None):
 
 
 def coefficients(h, td):
-    """Absorption (per channel) and scattering, both per mm, of a filament with linear hex colour `h` and TD `td` mm."""
+    """Absorption and scattering, per channel and per mm, of a filament with linear hex colour `h` and TD `td` mm."""
     if td <= 0:
         raise ValueError(f'TD must be positive, got {td}')
     h = np.asarray(h, float)
-    k = -ABSORB * np.log(HEX_FLOOR + (1 - HEX_FLOOR) * h) * (TD_REF / td) ** TD_POWER + ABSORB_MIN
-    return k, SCATTER + WHITE_SCATTER * float(h.min())
+    r_inf = np.minimum(SHINE + (1 - SHINE) * h, R_MAX)
+    s = (SCATTER + WHITE_SCATTER * float(h.min()) + HUE_SCATTER * h) * (TD_REF / td) ** TD_POWER
+    return s * (1 - r_inf) ** 2 / (2 * r_inf), s
 
 
 def km_layer(k, s, d):

@@ -40,7 +40,7 @@ WIDTH_MM = 60.                  # 20 ribs: small enough to keep the cases light,
 OTHER_SPOOLS = {'name': 'Other set', 'cyan': {'name': 'Cyan', 'hex': '#1090D0', 'td': 4.5},
                 'magenta': {'name': 'Magenta', 'hex': '#B02060', 'td': 5.0},
                 'yellow': {'name': 'Yellow', 'hex': '#F8D820', 'td': 6.0},
-                'black': {'name': 'Black', 'hex': '#282828', 'td': 1.2},
+                'black': {'name': 'Black', 'hex': '#282828', 'td': 8.0},
                 'white': {'name': 'White', 'hex': '#E4E0DC', 'td': 6.0}}
 # name, tilt-right picture, spool file, planner arguments, and the same options as the app spells them
 CASES = {

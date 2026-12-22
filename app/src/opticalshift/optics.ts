@@ -1,20 +1,19 @@
 // Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
 // The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v3"), function for function.
 //
-// Every colour this predicts is [sim]. The formula is textbook optics; seven general constants are set from photos of
+// Every colour this predicts is [sim]. The formula is textbook optics; five general constants are set from photos of
 // printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
 //
 // A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory). With h its hex colour
 // in linear sRGB, per channel, and TD its "transmission distance" in mm:
-//   - absorption per mm:  K = ABSORB * A * (TD_REF / TD)^TD_POWER + ABSORB_MIN,  A = -ln(HEX_FLOOR + (1 - HEX_FLOOR) h).
-//     The floor is there because a hex channel of 0 only means the colour is outside sRGB;
-//   - scattering per mm:  S = SCATTER + WHITE_SCATTER * min(h),  the same for all three channels. White pigment
-//     scatters far more than dyes do.
+//   - a thick piece reflects R_inf = SHINE + (1 - SHINE) h, at most R_MAX: the hex colour plus the light any plastic
+//     surface returns. It fixes K/S = (1 - R_inf)^2 / (2 R_inf);
+//   - scattering per mm:  S = (SCATTER + WHITE_SCATTER * min(h) + HUE_SCATTER * h) * (TD_REF / TD)^TD_POWER.  White
+//     pigment scatters far more than dyes do.
 // A layer d mm thick then has the closed-form reflectance r and transmittance t:
 //     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
 //     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
-// Known faults: a thick stack does not return to the filament's hex (up to 16 dE00 away for the example spools), and TD
-// acts through absorption only, so it changes little for a near-white filament and nothing for #FFFFFF.
+// TD acts as a thickness: K and S both grow by (TD_REF / TD)^TD_POWER, so a higher TD is always more see-through.
 // Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 // Stacks are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 // Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
@@ -26,35 +25,42 @@ import { formatG } from "./spools";
 export const MODEL = "open-km-td-v3";
 export const LAYER = 0.08; // mm per printed layer
 // General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
-const HEX_FLOOR = 0.01; // light a hex channel of 0 still stands for
-const ABSORB = 1.05; // per mm, for A = 1 at TD_REF
-const ABSORB_MIN = 0.001; // per mm; keeps pure white finite
+const SHINE = 0.04; // light the surface returns whatever is under it
+const R_MAX = 0.985; // keeps K/S above 0 for pure white
+const SCATTER = 0.21; // per mm at TD_REF, any filament
+const WHITE_SCATTER = 8; // per mm at TD_REF, added for a white one
+const HUE_SCATTER = 1.3; // per mm at TD_REF, added in the channels a filament reflects
 const TD_REF = 10; // mm
-const TD_POWER = 0.24;
-const SCATTER = 0.85; // per mm, any filament
-const WHITE_SCATTER = 2.2; // per mm, added for a white one
+const TD_POWER = 0.5;
 /** Tool index of the black filament in a 5-slot set (slot 4). */
 export const BLACK = 3;
 const SHORTLIST = 24;
 
 export type Filament = { name?: string; hex: string; td: number };
 
-/** Absorption (per channel) and scattering, both per mm, of a filament with linear hex colour `h` and TD `td` mm. */
-export function coefficients(h: ArrayLike<number>, td: number): { k: Vec3; s: number } {
+/** Absorption and scattering, per channel and per mm, of a filament with linear hex colour `h` and TD `td` mm. */
+export function coefficients(h: ArrayLike<number>, td: number): { k: Vec3; s: Vec3 } {
   if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
+  const k: Vec3 = [0, 0, 0];
+  const s: Vec3 = [0, 0, 0];
   const scale = (TD_REF / td) ** TD_POWER;
-  const absorb = (v: number) => -ABSORB * Math.log(HEX_FLOOR + (1 - HEX_FLOOR) * v) * scale + ABSORB_MIN;
-  return { k: [absorb(h[0]), absorb(h[1]), absorb(h[2])], s: SCATTER + WHITE_SCATTER * Math.min(h[0], h[1], h[2]) };
+  const white = WHITE_SCATTER * Math.min(h[0], h[1], h[2]);
+  for (let c = 0; c < 3; c += 1) {
+    const rInf = Math.min(SHINE + (1 - SHINE) * h[c], R_MAX);
+    s[c] = (SCATTER + white + HUE_SCATTER * h[c]) * scale;
+    k[c] = (s[c] * (1 - rInf) ** 2) / (2 * rInf);
+  }
+  return { k, s };
 }
 
 /** Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick. */
-export function kmLayer(k: ArrayLike<number>, s: number, d: number): { r: Vec3; t: Vec3 } {
+export function kmLayer(k: ArrayLike<number>, s: ArrayLike<number>, d: number): { r: Vec3; t: Vec3 } {
   const r: Vec3 = [0, 0, 0];
   const t: Vec3 = [0, 0, 0];
   for (let c = 0; c < 3; c += 1) {
-    const a = 1 + k[c] / s;
+    const a = 1 + k[c] / s[c];
     const b = Math.sqrt(a * a - 1);
-    const x = b * s * d;
+    const x = b * s[c] * d;
     // the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
     const u = Math.tanh(x);
     const sech = (2 * Math.exp(-x)) / (1 + Math.exp(-2 * x));

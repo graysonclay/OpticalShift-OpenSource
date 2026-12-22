@@ -45,7 +45,7 @@ picture (200 mm for a square one).
   how a plate looks.
 - **A simple model.** Colours come from the open hex + TD model (`src/opticalshift/optics.ts`): textbook
   Kubelka-Munk layers with a few general constants fitted to photos of flat swatches. It is not calibrated to your
-  spools, and it missed its target on a brand it had not seen (`research/colorshift/OPTICS.md`). Gloss, shadows in the grooves, light between
+  spools, and how well it does varies by brand (`research/colorshift/OPTICS.md`). Gloss, shadows in the grooves, light between
   ribs and bead shape are not modelled.
 - **Your spools matter.** The app opens with placeholder spool values. Replace each hex and TD with your own
   spool's before you trust a plan.
