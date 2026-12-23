@@ -3,9 +3,9 @@
 The 5-slot planners (`view/make_view_test.py`, `view/make_image_plate.py`) don't contain a colour model. They ask an
 **optics provider** one or two questions per plate, the *oracle request*, and plan everything from the replies.
 
-- **Default: the open model**, `view/optics.py` (`open-km-td-v2`). Each filament is a Kubelka-Munk layer built from
-  its hex colour and its TD; layers stack with the Stokes adding rule. Every prediction is [sim] and not fitted to
-  photos. The module docstring has the formulas.
+- **Default: the open model**, `view/optics.py` (`open-km-td-v3`). Each filament is a Kubelka-Munk layer built from
+  its hex colour and its TD; layers stack with the Stokes adding rule. Every prediction is [sim]. The module docstring
+  has the formulas, and "Where the constants come from" below says how far to trust them.
 - **Any other model** plugs in with `--optics-cmd "CMD"`. The planner runs `CMD REQUEST.json REPLY.json` and reads
   the reply. The command can be any local program; nothing in this repository calls a network service.
 - **The app** carries the same open model in TypeScript, `app/src/opticalshift/optics.ts`. It answers the same
@@ -72,6 +72,40 @@ Colours are linear sRGB triples (0..1). Stacks are tool indices (slot - 1), bott
 - **Nearest by dE00.** Candidates are shortlisted by Lab distance, then ranked by dE00 against the target.
 - **Ties go to the earlier candidate.** Two candidates with the same distance resolve the same way every time, in
   the Python and in the app.
+
+## Where the constants come from
+
+The five fitted constants in `open-km-td-v3` (shine, three for scattering, the TD power) are general: the same for every
+filament, with no table of known spools. They were fitted to photos of flat printed swatches in four filament brands,
+seen straight down. `v2` had no fitted constants. Average distance between predicted and photographed colour (dE00,
+lower is closer), from hex and TD alone, with the constants fitted on the other three brands each time:
+
+| Brand left out | v2 | v3 | 95% interval of the change |
+|---|---|---|---|
+| 1 | 17.2 | 7.5 | -11.0 to -7.9 |
+| 2 | 12.8 | 5.7 | -8.6 to -5.6 |
+| 3 | 15.0 | 8.7 | -8.7 to -4.2 |
+| 4 | 14.3 | 13.4 | -1.8 to 0.0 |
+
+How far to trust this:
+
+- **Brand 4 hardly gains.** When the engine has to pick the best of its printed recipes, v3 does no better than v2 there
+  (9.7 against 9.2). On the other three brands it picks clearly better. That brand's hex readings are known to be off.
+- **It is not a blind test.** An earlier formula, frozen before brand 4 was opened, missed its target on it. This one
+  was chosen from nine after seeing all four brands. The print below came after the formula was frozen.
+- **The constants come from flat swatches only.** Nothing was fitted to ribs or walls, or at a tilt.
+
+**One print, v2 beside v3** [print], 2026-12-22, five spools of a brand that was in the fit, the same targets planned by each
+model. Scored from phone photos with no white reference, so the numbers are approximate:
+
+| Distance to the wanted colour (dE00) | v2 | v3 |
+|---|---|---|
+| 24 flat colour chips, straight down | about 19 | 11 to 12 |
+| Ribbed picture, straight down | 19 to 21 | about 12 |
+| Ribbed picture, tilted | about 12 | about 12 |
+
+v3 was closer on 18 to 21 of the 24 chips, depending on how the light was corrected. It was clearly worse on light grey
+(`#C8C8C8`) and no better on light skin tone (`#C29682`). The tilted picture did not improve: walls still need their own data.
 
 ## Checks
 
