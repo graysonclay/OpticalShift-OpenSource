@@ -3,7 +3,7 @@
 The 5-slot planners (`view/make_view_test.py`, `view/make_image_plate.py`) don't contain a colour model. They ask an
 **optics provider** one or two questions per plate, the *oracle request*, and plan everything from the replies.
 
-- **Default: the open model**, `view/optics.py` (`open-km-td-v3`). Each filament is a Kubelka-Munk layer built from
+- **Default: the open model**, `view/optics.py` (`open-km-td-v3.1`). Each filament is a Kubelka-Munk layer built from
   its hex colour and its TD; layers stack with the Stokes adding rule. Every prediction is [sim]. The module docstring
   has the formulas, and "Where the constants come from" below says how far to trust them.
 - **Any other model** plugs in with `--optics-cmd "CMD"`. The planner runs `CMD REQUEST.json REPLY.json` and reads
@@ -69,13 +69,16 @@ Colours are linear sRGB triples (0..1). Stacks are tool indices (slot - 1), bott
   within `floor_layers`.
 - **No black at the bottom.** A floor or cap lies on opaque black, so black layers at its bottom repeat the colour
   of a shorter stack. Candidates that start with black are dropped, except black alone.
-- **Nearest by dE00.** Candidates are shortlisted by Lab distance, then ranked by dE00 against the target.
-- **Ties go to the earlier candidate.** Two candidates with the same distance resolve the same way every time, in
-  the Python and in the app.
+- **Nearest by dE00.** Every candidate counts, and the one with the lowest dE00 against the target wins. Up to
+  `open-km-td-v3` the candidates were first cut to the 24 nearest by plain Lab distance, which often left out the best
+  one for a saturated target.
+- **Ties go to the earlier candidate.** Two candidates with the same distance (within 1e-9) resolve the same way every
+  time, in the Python and in the app.
 
 ## Where the constants come from
 
-The five fitted constants in `open-km-td-v3` (shine, three for scattering, the TD power) are general: the same for every
+`open-km-td-v3.1` predicts the same colours as `open-km-td-v3`; only the choice of stack (above) changed. The five
+fitted constants they share (shine, three for scattering, the TD power) are general: the same for every
 filament, with no table of known spools. They were fitted to photos of flat printed swatches in four filament brands,
 seen straight down. `v2` had no fitted constants. Average distance between predicted and photographed colour (dE00,
 lower is closer), from hex and TD alone, with the constants fitted on the other three brands each time:

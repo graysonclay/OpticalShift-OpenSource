@@ -11,7 +11,8 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 
 ### Changed
 
-- The open colour model is `open-km-td-v3`: the same textbook layers, with five general constants fitted to photos of flat swatches in four brands instead of none. Leaving each brand out in turn, predictions are 6 to 10 dE00 closer on three brands and 1 closer on the fourth. In one side-by-side print, colours seen straight down came out clearly closer (24 chips: about 19 to 12 dE00); the tilted picture did not improve. `OPTICS.md` has the results and their limits.
+- The open colour model is `open-km-td-v3` (now `v3.1`, which predicts the same colours): the same textbook layers, with five general constants fitted to photos of flat swatches in four brands instead of none. Leaving each brand out in turn, predictions are 6 to 10 dE00 closer on three brands and 1 closer on the fourth. In one side-by-side print, colours seen straight down came out clearly closer (24 chips: about 19 to 12 dE00); the tilted picture did not improve. `OPTICS.md` has the results and their limits.
+- Floors and caps use the closest colour the spools can print. The search used to drop good matches, mostly for saturated colours, before it compared them properly: over the three golden cases the mean floor error falls from 6.2 to 5.1, 6.2 to 5.1 and 4.1 to 3.9 dE00. [sim]
 - The Python tools need Python 3.11 or later, because the pinned Pillow 13 does. CI also tests Python 3.14 and Node 26.
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.

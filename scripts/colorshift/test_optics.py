@@ -87,7 +87,22 @@ class LayerModelTests(unittest.TestCase):
         for stacks in ([[1, 1], [2], [1, 1]], [[2], [1, 1], [1, 1]]):
             (stack, _), = optics.nearest(self.model, stacks, back, [want]).values()
             self.assertEqual(stack, [1, 1])
-            self.assertEqual(optics.nearest(self.model, stacks, back, [want], shortlist=1)[want][0], [1, 1])
+
+    def test_no_candidate_is_closer_than_the_one_picked(self):
+        # Against dE00 to every candidate. Saturated targets are where another colour distance ranks them wrongly:
+        # the nearest 24 by plain Lab distance held nothing closer than 38 to #2511a2, whose best is about 16.
+        back = self.model.predict([optics.BLACK] * 40, np.zeros(3))
+        stacks = optics.on_black(optics.run_stacks(5, 12), optics.BLACK)
+        labs = rs.lab(self.model.predict_many(optics.padded(stacks), back))
+        rng = np.random.default_rng(0)
+        targets = ['#2511a2', '#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff'] + [
+            '#%02x%02x%02x' % tuple(v) for v in rng.integers(0, 256, (60, 3)).tolist()]
+        got = optics.nearest(self.model, stacks, back, targets)
+        for h in targets:
+            de = rs.de2000(labs, rs.lab(rs.to_lin(h))[None, :])
+            first = int(np.flatnonzero(de <= de.min() + optics.TIE)[0])
+            self.assertEqual(got[h][0], stacks[first], h)
+        self.assertLess(float(rs.de2000(rs.lab(got['#2511a2'][1]), rs.lab(rs.to_lin('#2511a2')))), 17)
 
     def test_sequences_are_predicted_on_black(self):
         reply = optics.oracle(dict(REQUEST, floor_targets=[], cap_targets=[], sequences=[[0, 0, 1], [3]]))
