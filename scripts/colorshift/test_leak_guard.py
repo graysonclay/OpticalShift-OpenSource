@@ -1,8 +1,10 @@
 """Keep the open-source tree free of private code, data, personal paths and secrets.
 
-Scans every file git tracks, its path, and the names and text of everything inside it when it is an archive (zip and
-3MF, gzip, bzip2, xz and tar, nested up to MAX_DEPTH deep), before anything is published. Text is read as UTF-8 and,
-when it has a byte-order mark or looks like UTF-16 (many NUL bytes), as UTF-16 too.
+Scans every file git tracks, every new file it does not ignore, and the staged copy of a file when that differs from
+the one on disk (a commit takes the staged copy). In each it reads the path, the text, and the names and text of
+everything inside it when it is an archive (zip and 3MF, gzip, bzip2, xz and tar, nested up to MAX_DEPTH deep),
+before anything is published. Text is read as UTF-8 and, when it has a byte-order mark or looks like UTF-16 (many NUL
+bytes), as UTF-16 too.
   - PLAIN: substrings that must never appear (personal paths, email domains, token prefixes, risky CI triggers);
   - PATTERNS: the same for things a substring cannot catch: Windows user paths (also JSON-escaped), any
     ${{ ... secrets ... }} expression, and the shapes of common access tokens;
@@ -33,6 +35,7 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(os.environ.get('OPTICALSHIFT_LEAK_ROOT') or Path(__file__).resolve().parents[2]).resolve()
 GUARD = 'scripts/colorshift/test_leak_guard.py'     # this file names what it bans, so PLAIN and PATTERNS skip it
@@ -72,10 +75,32 @@ class Refused(Exception):
     """Something the guard cannot read, which therefore counts as a hit."""
 
 
-def tracked(root=None):
-    """Every path git tracks under `root`, relative and with '/'."""
-    out = subprocess.run(['git', 'ls-files', '-z'], cwd=root or ROOT, capture_output=True, check=True).stdout
+def git(root, *args):
+    return subprocess.run(['git', *args], cwd=root, capture_output=True, check=True).stdout
+
+
+def names(out):
+    """The entries of a git listing made with -z."""
     return [p for p in out.decode('utf-8').split('\0') if p]
+
+
+def sources(root):
+    """(path, bytes, note) of everything a commit from `root` could hold, paths relative and with '/': the tracked
+    files, the new files git does not ignore, and each staged copy that is not what is on disk."""
+    for args, note in (((), ''), (('--others', '--exclude-standard'), ' (untracked)')):
+        for rel in dict.fromkeys(names(git(root, 'ls-files', '-z', *args))):
+            path = Path(root) / rel
+            if path.is_file():
+                yield rel, path.read_bytes(), note
+    staged = {}
+    for entry in names(git(root, 'ls-files', '--stage', '-z')):
+        about, rel = entry.split('\t', 1)
+        mode, blob, stage = about.split()
+        if stage == '0' and mode != '160000':               # not half of a merge conflict, not a submodule
+            staged[rel] = blob
+    for rel in names(git(root, 'diff', '--name-only', '--relative', '--no-renames', '-z')):
+        if rel in staged:
+            yield rel, git(root, 'cat-file', 'blob', staged[rel]), ' (staged)'
 
 
 def inflate(data, make):
@@ -204,27 +229,21 @@ def redact(hit, hashes=PRIVATE):
     return out if not private_hits(out, hashes) else f'a hit whose text holds a private word, {mask(hit)}'
 
 
-def scan(root, paths, hashes=PRIVATE):
-    """Every hit in the files `paths` (relative to `root`): their names, their text and what is inside them. No hit
-    names a private word, not even in a file name."""
-    return [redact(hit, hashes) for hit in _scan(root, paths, hashes)]
+def scan(files, hashes=PRIVATE):
+    """Every hit in `files`, [(path, bytes, note)] as sources() gives them: their names, their text and what is
+    inside them. No hit names a private word, not even in a file name."""
+    return [redact(hit, hashes) + note for rel, data, note in files for hit in _scan(rel, data, hashes)]
 
 
-def _scan(root, paths, hashes):
-    hits = []
-    for rel in paths:
-        path = Path(root) / rel
-        if not path.is_file():
-            continue
-        plain = rel != GUARD
-        hits += check(f'{rel} (its name)', rel, hashes, plain)
-        try:
-            for label, text in texts(rel, path.read_bytes()):
-                hits += check(label, text, hashes, plain)
-        except (Refused, zipfile.BadZipFile, tarfile.TarError, zlib.error, OSError, EOFError, lzma.LZMAError) as e:
-            hits.append(f'{rel}: cannot be checked: {e}')
-        hits += image_problems(rel, path.read_bytes())
-    return hits
+def _scan(rel, data, hashes):
+    plain = rel != GUARD
+    hits = check(f'{rel} (its name)', rel, hashes, plain)
+    try:
+        for label, text in texts(rel, data):
+            hits += check(label, text, hashes, plain)
+    except (Refused, zipfile.BadZipFile, tarfile.TarError, zlib.error, OSError, EOFError, lzma.LZMAError) as e:
+        hits.append(f'{rel}: cannot be checked: {e}')
+    return hits + image_problems(rel, data)
 
 
 def image_kind(data, rel=''):
@@ -293,7 +312,7 @@ class LeakGuardTests(unittest.TestCase):
         self.assertEqual(private_hits('zorb and quux apart, c0ffe', made_up), [])
 
     def test_no_private_words_paths_or_secrets(self):
-        self.assertEqual(scan(ROOT, tracked()), [])
+        self.assertEqual(scan(sources(ROOT)), [])
 
     def test_a_secret_is_allowed_on_one_line_of_one_file_only(self):
         self.assertEqual(list(ALLOWED), ['.github/workflows/claude-review.yml'])
@@ -302,14 +321,14 @@ class LeakGuardTests(unittest.TestCase):
         self.assertEqual(text.count(ALLOWED['.github/workflows/claude-review.yml']), 1)
 
     def test_3mf_files_name_no_designer(self):
-        for rel in tracked():
+        for rel, data, note in sources(ROOT):
             if not rel.lower().endswith('.3mf'):
                 continue
-            with zipfile.ZipFile(ROOT / rel) as z:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
                 model = z.read('3D/3dmodel.model').decode('utf-8', 'ignore')
             for key in ('Designer', 'DesignerUserId', 'DesignerCover', 'Copyright', 'LicenseTerms'):
                 m = re.search(rf'<metadata name="{key}">([^<]*)</metadata>', model)
-                self.assertTrue(m is None or not m.group(1).strip(), redact(f'{rel}: {key}'))
+                self.assertTrue(m is None or not m.group(1).strip(), redact(f'{rel}: {key}') + note)
 
 
 class TheGuardCanFail(unittest.TestCase):
@@ -317,12 +336,8 @@ class TheGuardCanFail(unittest.TestCase):
     WORDS = {digest('zorbquux')}
 
     def scan(self, files):
-        with tempfile.TemporaryDirectory() as root:
-            for rel, data in files.items():
-                path = Path(root) / rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data.encode('utf-8') if isinstance(data, str) else data)
-            return scan(root, list(files), self.WORDS)
+        return scan([(rel, data.encode('utf-8') if isinstance(data, str) else data, '') for rel, data in files.items()],
+                    self.WORDS)
 
     def assertCaught(self, files, *expected):
         hits = self.scan(files)
@@ -430,14 +445,50 @@ class TheGuardCanFail(unittest.TestCase):
         info.add_text('Author', 'someone')
         self.assertCaught({'j.png': saved('PNG', pnginfo=info)}, 'PNG text chunks')
 
+    def repo(self):
+        """An empty git repository, whatever repository git runs this test for (a hook sets GIT_DIR and the like)."""
+        clean = mock.patch.dict(os.environ)
+        clean.start()
+        self.addCleanup(clean.stop)
+        for key in [k for k in os.environ if k.startswith('GIT_')]:
+            del os.environ[key]
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        git(d.name, 'init', '-q')
+        return Path(d.name)
+
+    def test_a_new_file_is_read_before_it_is_added(self):
+        root = self.repo()
+        (root / '.gitignore').write_text('OUT/\n', encoding='utf-8')
+        for folder in ('new', 'OUT'):
+            (root / folder).mkdir()
+            (root / folder / 'a.txt').write_text('fine\npath /home/someone\n', encoding='utf-8')
+        self.assertEqual(scan(sources(root), self.WORDS), ["new/a.txt:2: '/home/' (untracked)"])
+        (root / 'new/a.txt').rename(root / 'new/zorbquux.txt')
+        hits = scan(sources(root), self.WORDS)
+        self.assertIn('(untracked)', hits[0])
+        self.assertFalse(any('zorbquux' in h for h in hits), hits)
+
+    def test_the_staged_copy_is_read_too(self):
+        root = self.repo()
+        path = root / 'a.txt'
+        path.write_text('path /home/someone\n', encoding='utf-8')
+        git(root, 'add', 'a.txt')
+        self.assertEqual(scan(sources(root), self.WORDS), ["a.txt:1: '/home/'"])              # once, not twice
+        path.write_text('fine\n', encoding='utf-8')                # cleaned on disk, but not staged again
+        self.assertEqual(scan(sources(root), self.WORDS), ["a.txt:1: '/home/' (staged)"])
+        path.unlink()                                             # gone from disk, still staged
+        self.assertEqual(scan(sources(root), self.WORDS), ["a.txt:1: '/home/' (staged)"])
+        git(root, 'rm', '-q', '--cached', 'a.txt')
+        self.assertEqual(scan(sources(root), self.WORDS), [])
+
     def test_it_scans_the_tree_it_is_pointed_at(self):
-        with tempfile.TemporaryDirectory() as root:
-            subprocess.run(['git', 'init', '-q', root], check=True)
-            (Path(root) / 'a.txt').write_text('path /home/someone\n', encoding='utf-8')
-            subprocess.run(['git', '-C', root, 'add', 'a.txt'], check=True)
-            env = {**os.environ, 'OPTICALSHIFT_LEAK_ROOT': root}
-            out = subprocess.run([sys.executable, __file__, 'LeakGuardTests.test_no_private_words_paths_or_secrets'],
-                                 env=env, capture_output=True, text=True)
+        root = self.repo()
+        (root / 'a.txt').write_text('path /home/someone\n', encoding='utf-8')
+        git(root, 'add', 'a.txt')
+        env = {**os.environ, 'OPTICALSHIFT_LEAK_ROOT': str(root)}
+        out = subprocess.run([sys.executable, __file__, 'LeakGuardTests.test_no_private_words_paths_or_secrets'],
+                             env=env, capture_output=True, text=True)
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("a.txt:1: '/home/'", out.stderr)
 

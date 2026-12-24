@@ -25,6 +25,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - Spools that reach almost one lightness no longer turn light and dark round in the tilt picture: it comes out in one even lightness. [sim]
 - A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]
 - The `cla` check no longer takes a sign-off line marked as a quote or as code for an agreement when the comment says anything else.
+- The leak guard also reads new files before you `git add` them, and the staged copy of a file you have since changed. Until now a local run passed over both.
 - The Python tests re-plan all three golden cases, so a change to the split-tilt planner cannot pass unnoticed.
 - The app no longer reloads and loses your pictures the first time you add a second one after installing, its buttons are no longer covered in a narrow window, and the preview redraws when the window changes size.
 - App fixes found in an audit of the app's planner, workspace and build.
