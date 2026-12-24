@@ -79,13 +79,13 @@ python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v
 
 On Windows, activate with `.venv-colorshift\Scripts\activate`.
 
-The suite includes `scripts/colorshift/test_leak_guard.py`, which scans tracked files for private code, personal paths, and secrets. Tests never launch a slicer; they use stub G-code. Everything runs locally.
+The suite includes `scripts/colorshift/test_leak_guard.py`, which scans tracked files, and new files git does not ignore, for private code, personal paths, and secrets. Tests never launch a slicer; they use stub G-code. Everything runs locally.
 
 `research/colorshift/requirements.txt` pins one set of packages for Python 3.11 and 3.12 and a newer numpy and shapely for 3.13 and 3.14, which the older pins have no wheels for.
 
 ### If the leak guard fails
 
-`test_leak_guard.py` fails when a tracked file holds something that must not be published. It names the file and the line, and for a blocked word it shows the word masked (its first letter and its length), because the list is kept as hashes so the test does not publish the words itself.
+`test_leak_guard.py` fails when a file you could commit holds something that must not be published: a tracked file, a new file git does not ignore (marked `(untracked)`), or a staged copy that differs from the file on disk (marked `(staged)`: run `git add` again after you clean the file). It names the file and the line, and for a blocked word it shows the word masked (its first letter and its length), because the list is kept as hashes so the test does not publish the words itself.
 
 - **A personal path, email address or token** (a path into your own home folder on any system, a personal mail domain, an API key prefix): remove it. Use a path relative to the repository root, and never commit a key, even a revoked one.
 - **A blocked word:** these name private colour models and data that may not enter this tree (see "Open code only" in [CLAUDE.md](CLAUDE.md)). Remove or rename what is on that line. If it is an innocent word that happens to match, say so in the pull request and @graysonclay will look; do not edit the guard's lists to make it pass.
