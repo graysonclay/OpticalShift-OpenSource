@@ -57,6 +57,11 @@ HUE_SCATTER = 1.3            # per mm at TD_REF, added in the channels a filamen
 TD_REF = 10.                 # mm
 TD_POWER = 0.5
 TIE = 1e-9                   # dE00: candidates this close to the best are the same colour, and the earlier is taken
+ROUNDING = 1e-9              # dE00 squared: more than the rounding error of least_de2000
+# dE00's rotation term is sin(60 exp(-((hue - 275) / 25)^2)) RC: [cos of the angle from hue 275, the most the sine is
+# from that angle on], for 0, 35, 50 and 75 degrees, rounded up.
+ROTATION = ((1., .8661), (.81915, .1475), (.64278, .0193), (.25881, .0002))
+BLUE = (.0871557427, -.9961946981)                              # the direction of hue 275
 DEFAULT_FILAMENTS = HERE.parent / 'spools' / 'example-5slot.json'
 CHANNELS = ('cyan', 'magenta', 'yellow', 'black', 'white')      # slot order of a spool set (spools.py)
 BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
@@ -157,25 +162,50 @@ def on_black(stacks, black):
     return [s for s in stacks if s[0] != black or len(s) == 1]
 
 
+def least_de2000(labs, t):
+    """A bound dE00 is never below, squared, from each of `labs` to the one Lab `t`: far cheaper than dE00, because it
+    needs no hue angle. The lightness and chroma parts are dE00's own. The hue part takes the most its divisor can be
+    (T is at most 1.93). The rotation term takes away at most r (C^2 + H^2), with r = RC / 2 * the ROTATION its mean
+    hue allows, which is next to nothing outside the blues."""
+    L, a, b = labs.T
+    c7 = ((np.sqrt(a * a + b * b) + np.hypot(t[1], t[2])) / 2) ** 7
+    g = 1.5 - .5 * np.sqrt(c7 / (c7 + 25 ** 7))
+    c1, c2 = np.sqrt((g * a) ** 2 + b * b), np.sqrt((g * t[1]) ** 2 + t[2] ** 2)
+    dc2 = (c2 - c1) ** 2
+    dh2 = np.maximum((g * (t[1] - a)) ** 2 + (t[2] - b) ** 2 - dc2, 0)
+    mean, mid2 = (c1 + c2) / 2, ((L + t[0]) / 2 - 50) ** 2
+    m7 = mean ** 7
+    x, y = g * (a * c2 + t[1] * c1), b * c2 + t[2] * c1             # points along the mean hue
+    size, blue = np.sqrt(x * x + y * y), x * BLUE[0] + y * BLUE[1]
+    turn = np.full(len(labs), ROTATION[0][1])
+    for cos, most in ROTATION[1:]:
+        turn[(blue < size * cos) & (size > 1e-3 * c1 * c2)] = most  # (opposite hues have no clear mean)
+    r = turn * np.sqrt(m7 / (m7 + 25 ** 7))
+    return ((t[0] - L) / (1 + .015 * mid2 / np.sqrt(20 + mid2))) ** 2 + (1 - r) * (
+        dc2 / (1 + .045 * mean) ** 2 + dh2 / (1 + .015 * 1.93 * mean) ** 2)
+
+
 def nearest(model, stacks, backing, targets):
     """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00, over every candidate.
-    Candidates within TIE of the best resolve to the earlier stack, which is never the longer one.
+    Candidates within TIE of the best resolve to the earlier stack.
 
-    dE00 is never below its lightness part, |dL| / S_L (its chroma and hue terms, rotation included, are never
-    negative together). So a candidate whose lightness part alone is above the dE00 of one already scored cannot win,
-    and is left out before the full formula runs: the result is the same as scoring them all."""
+    A candidate whose least_de2000 is already above the dE00 of one that was scored cannot win, so it is left out
+    before the full formula runs, and one too far off in lightness before that (S_L is below 1.76): the result is the
+    same as scoring them all."""
     lins = model.predict_many(padded(stacks), backing)
     labs = rs.lab(lins)
+    order = np.argsort(labs[:, 0], kind='stable')
+    labs = labs[order]
+    light = labs[:, 0]
     out = {}
     for h in targets:
         t = rs.lab(rs.to_lin(h))
-        first = int(((labs - t) ** 2).sum(-1).argmin())        # near enough to rule most of the others out
-        bound = float(rs.de2000(labs[first], t))
-        mid = (labs[:, 0] + t[0]) / 2 - 50
-        light = np.abs(labs[:, 0] - t[0]) / (1 + .015 * mid ** 2 / np.sqrt(20 + mid ** 2))
-        idx = np.flatnonzero(light <= bound + TIE)
+        first = int(((labs - t) ** 2).sum(-1).argmin())                 # near enough to rule most of the others out
+        bound = float(rs.de2000(labs[first], t)) + TIE
+        lo, hi = np.searchsorted(light, (t[0] - 1.76 * bound, t[0] + 1.76 * bound))
+        idx = lo + np.flatnonzero(least_de2000(labs[lo:hi], t) <= bound ** 2 + ROUNDING)
         de = rs.de2000(labs[idx], t[None, :])
-        best = int(idx[np.flatnonzero(de <= de.min() + TIE)[0]])
+        best = int(order[idx[de <= de.min() + TIE]].min())
         out[h] = (list(stacks[best]), lins[best])
     return out
 
