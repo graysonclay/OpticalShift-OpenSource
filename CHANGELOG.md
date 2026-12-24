@@ -24,6 +24,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]
 - The `cla` check no longer takes a sign-off line marked as a quote or as code for an agreement when the comment says anything else.
 - The Python tests re-plan all three golden cases, so a change to the split-tilt planner cannot pass unnoticed.
+- The app no longer reloads and loses your pictures the first time you add a second one after installing, its buttons are no longer covered in a narrow window, and the preview redraws when the window changes size.
 - App fixes found in an audit of the app's planner, workspace and build.
 - Python planner and checker fixes found in the same audit, including the G-code checkers and their tests.
 
