@@ -22,6 +22,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 ### Fixed
 
 - Large plates leave room for the prime tower: the plate moves right or forward when it has to, and a width that leaves no room is refused with the widest one that fits (200 mm for a square picture). The tower is saved where all of it is on the bed. [slicer] for the tower's size, from the archived slices; no 5-slot image plate has been sliced yet.
+- Spools that reach almost one lightness no longer turn light and dark round in the tilt picture: it comes out in one even lightness. [sim]
 - A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]
 - The `cla` check no longer takes a sign-off line marked as a quote or as code for an agreement when the comment says anything else.
 - The Python tests re-plan all three golden cases, so a change to the split-tilt planner cannot pass unnoticed.

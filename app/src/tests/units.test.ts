@@ -134,6 +134,7 @@ describe("plate checks", () => {
       new PlanError("21 mm is too narrow for the front-strip marks (the label would overlap the UP arrow): make the plate at least 24 mm wide")
     );
     expect(() => planFromTargets(t, oracle, P, { label: "7" })).toThrow(/label must be one of 1 2 3 4/);
+    expect(() => planFromTargets(t, oracle, P, { capFreeDe: -1 })).toThrow(/capFreeDe must be 0 or more/);
     expect(oracle.requests).toHaveLength(0);
   });
 });
@@ -160,5 +161,17 @@ describe("tilt lightness fit (test_view_plate's cases)", () => {
     expect(black).toBeCloseTo(41, 6);
     expect(grey).toBeCloseTo(41 + 36 * 0.53585, 2);
     expect(white).toBeCloseTo(77, 6);
+  });
+
+  it("never turns light and dark round, however little the walls reach", () => {
+    for (const hi of [40, 40.5, 41, 41.9, 42, 43]) {
+      for (const row of [["#000000", "#808080", "#ffffff"], ["#f5f5f5", "#f7f7f7", "#f9f9f9"]]) {
+        const [a, b, c] = fitTilt([row], 40, hi, "lightness")[0].map((lab) => lab[0]);
+        expect(a).toBeGreaterThanOrEqual(40);
+        expect(b).toBeGreaterThanOrEqual(a);
+        expect(c).toBeGreaterThanOrEqual(b);
+        expect(c).toBeLessThanOrEqual(hi);
+      }
+    }
   });
 });
