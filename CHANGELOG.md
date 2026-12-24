@@ -44,5 +44,5 @@ The first public release.
 - Print guides for the view test, CS1 to CS5, posts, recipe controls and sheet walls; archived unsliced and sliced plates; CS3 observations with photos [print].
 - Contribution scaffolding: CONTRIBUTING.md, the CLA, the code of conduct, the security policy, the pull request format check, the blocked-model policy and the Claude review.
 
-[Unreleased]: https://github.com/graysonclay/OpticalShift-OpenSource/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/graysonclay/OpticalShift-OpenSource/releases/tag/v0.1.0
+[Unreleased]: https://github.com/graysonclay/OpticalShift-OpenSource/compare/444b825d9d346d19816c647038f234417f097d1f...HEAD
+[0.1.0]: https://github.com/graysonclay/OpticalShift-OpenSource/tree/444b825d9d346d19816c647038f234417f097d1f
