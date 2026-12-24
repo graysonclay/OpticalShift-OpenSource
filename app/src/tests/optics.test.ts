@@ -82,8 +82,21 @@ describe("the stack search", () => {
     const twin = toHex(model.predict([1, 1], back));
     for (const stacks of [[[1, 1], [2], [1, 1]], [[2], [1, 1], [1, 1]]]) {
       expect(nearest(model, stacks, back, [twin]).get(twin)!.stack).toEqual([1, 1]);
-      expect(nearest(model, stacks, back, [twin], 1).get(twin)!.stack).toEqual([1, 1]);
     }
+  });
+
+  it("leaves no candidate closer than the one it picks", () => {
+    // Saturated targets are where another colour distance ranks the candidates wrongly.
+    const stacks = onBlack(runStacks(5, 12), BLACK);
+    const labs = stacks.map((s) => labV(model.predict(s, back)));
+    const targets = ["#2511a2", "#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#c29682", "#7f00ff", "#0a5f38", "#e6daa6"];
+    const got = nearest(model, stacks, back, targets);
+    for (const h of targets) {
+      const t = labV(toLin(h));
+      const least = labs.reduce((m, l) => Math.min(m, de2000(l, t)), Infinity);
+      expect(de2000(labV(got.get(h)!.lin), t), h).toBeLessThanOrEqual(least + 1e-9);
+    }
+    expect(de2000(labV(got.get("#2511a2")!.lin), labV(toLin("#2511a2")))).toBeLessThan(17);
   });
 });
 

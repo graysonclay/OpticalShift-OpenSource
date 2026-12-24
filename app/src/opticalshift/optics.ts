@@ -1,5 +1,5 @@
 // Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
-// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v3"), function for function.
+// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v3.1"), function for function.
 //
 // Every colour this predicts is [sim]. The formula is textbook optics; five general constants are set from photos of
 // printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
@@ -22,7 +22,7 @@ import type { OracleRequest, OracleResponse, OracleStack, OracleWalls } from "./
 import { pyRepr, pyRound } from "./pyfloat";
 import { formatG } from "./spools";
 
-export const MODEL = "open-km-td-v3";
+export const MODEL = "open-km-td-v3.1";
 export const LAYER = 0.08; // mm per printed layer
 // General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
 const SHINE = 0.04; // light the surface returns whatever is under it
@@ -34,7 +34,7 @@ const TD_REF = 10; // mm
 const TD_POWER = 0.5;
 /** Tool index of the black filament in a 5-slot set (slot 4). */
 export const BLACK = 3;
-const SHORTLIST = 24;
+const TIE = 1e-9; // dE00: candidates this close to the best are the same colour, and the earlier one is taken
 
 export type Filament = { name?: string; hex: string; td: number };
 
@@ -170,47 +170,42 @@ export function onBlack(stacks: readonly number[][], black: number): number[][] 
   return stacks.filter((s) => s[0] !== black || s.length === 1);
 }
 
-/** For each target hex: the stack whose prediction is nearest in dE00. Candidates are shortlisted by Euclidean
- *  Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the earlier stack). */
-export function nearest(model: Model, stacks: readonly number[][], backing: ArrayLike<number>, targets: readonly string[], shortlist = SHORTLIST): Map<string, { stack: number[]; lin: Vec3 }> {
+/**
+ * For each target hex: the stack whose prediction is nearest in dE00, over every candidate. Candidates within TIE of
+ * the best resolve to the earlier stack.
+ *
+ * dE00 is never below its lightness part, |dL| / S_L (its chroma and hue terms, rotation included, are never negative
+ * together). So a candidate whose lightness part alone is above the best dE00 so far cannot win, and is skipped before
+ * the full formula runs: the result is the same as scoring them all.
+ */
+export function nearest(model: Model, stacks: readonly number[][], backing: ArrayLike<number>, targets: readonly string[]): Map<string, { stack: number[]; lin: Vec3 }> {
   const n = stacks.length;
   const lins: Vec3[] = stacks.map((s) => model.predict(s, backing));
-  const labs = new Float64Array(3 * n);
-  lins.forEach((v, i) => labs.set(lab(v[0], v[1], v[2]), 3 * i));
-  const k = Math.min(shortlist, n);
-  const idx = new Int32Array(k);
-  const dist = new Float64Array(k);
+  const labs = lins.map((v) => lab(v[0], v[1], v[2]));
+  const de = new Float64Array(n);
   const out = new Map<string, { stack: number[]; lin: Vec3 }>();
   for (const h of targets) {
     const tl = toLin(h);
     const t = lab(tl[0], tl[1], tl[2]);
-    let m = 0;
+    let first = 0; // near enough to rule most of the others out
+    let firstDist = Infinity;
     for (let i = 0; i < n; i += 1) {
-      const dl = t[0] - labs[3 * i];
-      const da = t[1] - labs[3 * i + 1];
-      const db = t[2] - labs[3 * i + 2];
-      const d = dl * dl + da * da + db * db;
-      if (m === k && !(d < dist[k - 1])) continue; // an equal distance keeps the earlier stack
-      let j = m < k ? m : k - 1;
-      while (j > 0 && dist[j - 1] > d) {
-        dist[j] = dist[j - 1];
-        idx[j] = idx[j - 1];
-        j -= 1;
-      }
-      dist[j] = d;
-      idx[j] = i;
-      if (m < k) m += 1;
-    }
-    const short = Array.from(idx.subarray(0, m)).sort((a, b) => a - b);
-    let best = short[0];
-    let bestDe = Infinity;
-    for (const i of short) {
-      const de = de2000([labs[3 * i], labs[3 * i + 1], labs[3 * i + 2]], t);
-      if (de < bestDe) {
-        bestDe = de;
-        best = i;
+      const c = labs[i];
+      const d = (t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2 + (t[2] - c[2]) ** 2;
+      if (d < firstDist) {
+        firstDist = d;
+        first = i;
       }
     }
+    let least = de2000(labs[first], t);
+    for (let i = 0; i < n; i += 1) {
+      const L = labs[i][0];
+      const mid = ((L + t[0]) / 2 - 50) ** 2;
+      const light = Math.abs(L - t[0]) / (1 + (0.015 * mid) / Math.sqrt(20 + mid));
+      de[i] = light <= least + TIE ? de2000(labs[i], t) : Infinity;
+      if (de[i] < least) least = de[i];
+    }
+    const best = de.findIndex((d) => d <= least + TIE);
     out.set(h, { stack: [...stacks[best]], lin: lins[best] });
   }
   return out;

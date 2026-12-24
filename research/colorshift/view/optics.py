@@ -46,7 +46,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ribsim as rs  # noqa: E402
 
-MODEL = 'open-km-td-v3'
+MODEL = 'open-km-td-v3.1'
 LAYER = 0.08                 # mm per printed layer
 # General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
 SHINE = 0.04                 # light the surface returns whatever is under it
@@ -56,6 +56,7 @@ WHITE_SCATTER = 8.           # per mm at TD_REF, added for a white one
 HUE_SCATTER = 1.3            # per mm at TD_REF, added in the channels a filament reflects
 TD_REF = 10.                 # mm
 TD_POWER = 0.5
+TIE = 1e-9                   # dE00: candidates this close to the best are the same colour, and the earlier is taken
 DEFAULT_FILAMENTS = HERE.parent / 'spools' / 'example-5slot.json'
 CHANNELS = ('cyan', 'magenta', 'yellow', 'black', 'white')      # slot order of a spool set (spools.py)
 BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
@@ -156,24 +157,26 @@ def on_black(stacks, black):
     return [s for s in stacks if s[0] != black or len(s) == 1]
 
 
-def nearest(model, stacks, backing, targets, shortlist=24, chunk=256):
-    """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00.
-    Candidates are shortlisted by Euclidean Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the
-    earlier stack, which is never the longer one)."""
+def nearest(model, stacks, backing, targets):
+    """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00, over every candidate.
+    Candidates within TIE of the best resolve to the earlier stack, which is never the longer one.
+
+    dE00 is never below its lightness part, |dL| / S_L (its chroma and hue terms, rotation included, are never
+    negative together). So a candidate whose lightness part alone is above the dE00 of one already scored cannot win,
+    and is left out before the full formula runs: the result is the same as scoring them all."""
     lins = model.predict_many(padded(stacks), backing)
     labs = rs.lab(lins)
     out = {}
-    targets = list(targets)
-    for i in range(0, len(targets), chunk):
-        part = targets[i:i + chunk]
-        tl = rs.lab(np.array([rs.to_lin(h) for h in part]))
-        d76 = ((tl[:, None, :] - labs[None, :, :]) ** 2).sum(-1)
-        k = min(shortlist, len(stacks))
-        short = np.sort(np.argsort(d76, axis=1, kind='stable')[:, :k], axis=1)
-        for h, t, idx in zip(part, tl, short):
-            de = rs.de2000(labs[idx], t[None, :])
-            best = int(idx[int(np.argmin(de))])
-            out[h] = (list(stacks[best]), lins[best])
+    for h in targets:
+        t = rs.lab(rs.to_lin(h))
+        first = int(((labs - t) ** 2).sum(-1).argmin())        # near enough to rule most of the others out
+        bound = float(rs.de2000(labs[first], t))
+        mid = (labs[:, 0] + t[0]) / 2 - 50
+        light = np.abs(labs[:, 0] - t[0]) / (1 + .015 * mid ** 2 / np.sqrt(20 + mid ** 2))
+        idx = np.flatnonzero(light <= bound + TIE)
+        de = rs.de2000(labs[idx], t[None, :])
+        best = int(idx[np.flatnonzero(de <= de.min() + TIE)[0]])
+        out[h] = (list(stacks[best]), lins[best])
     return out
 
 
