@@ -77,6 +77,7 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
   const [widthDraft, setWidthDraft] = useState("100");
   const [angle, setAngle] = useState(0);
   const [side, setSide] = useState<ViewSide>("left");
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [plan, setPlan] = useState<OpticalShiftPlan | null>(null);
   // The inputs (planKey) the shown plan was made from: Export is offered only while they are the current ones.
   const [planInputs, setPlanInputs] = useState<unknown>(null);
@@ -131,19 +132,32 @@ export function OpticalShiftWorkspace({ hidden = false }: { hidden?: boolean }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planner, ready, planKey]);
 
-  // Draw the simulated view for the current angle and side.
+  // The view is drawn to fit its panel, so follow the panel's size (measured in whole pixels, once per frame).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = stage;
+      setStageSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  // Draw the simulated view for the current angle, side and panel size.
   useEffect(() => {
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage || !planner || !plan) return;
     const ratio = previewAspect(plan);
+    if (!stage.clientWidth || !stage.clientHeight) return; // hidden: drawn when it has a size again
     const width = Math.max(1, Math.floor(Math.min(stage.clientWidth, stage.clientHeight / ratio)));
     const height = Math.max(1, Math.floor(width * ratio));
     const image = planner.render(plan, angle, side, width, height);
     canvas.width = image.width;
     canvas.height = image.height;
     canvas.getContext("2d")?.putImageData(image, 0, 0);
-  }, [planner, plan, angle, side]);
+  }, [planner, plan, angle, side, stageSize]);
 
   const choosePicture = async (slot: PictureSlot, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

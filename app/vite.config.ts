@@ -10,6 +10,9 @@ export default defineConfig({
   // `corepack pnpm preview` (127.0.0.1 only, below).
   base: "./",
   worker: { format: "es" },
+  // Only the planner's worker imports fflate, so the dev server would first meet it when the first plan starts, and
+  // then reload the page to add it: the pictures, spools and width typed in so far would be lost.
+  optimizeDeps: { include: ["fflate"] },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   preview: { host: "127.0.0.1", port: 5173, strictPort: true },
   test: {
