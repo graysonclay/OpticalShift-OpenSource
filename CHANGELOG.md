@@ -28,6 +28,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - The Python tests re-plan all three golden cases, so a change to the split-tilt planner cannot pass unnoticed.
 - The app no longer reloads and loses your pictures the first time you add a second one after installing, its buttons are no longer covered in a narrow window, and the preview redraws when the window changes size.
 - App fixes found in an audit of the app's planner, workspace and build.
+- The image plate and view test slice checkers read plain `.gcode` files, two-digit tool numbers and tool changes with a comment, ask which plate to check when a 3MF holds several (`--plate N`) instead of taking the first, and name a missing sliced file instead of stopping with a traceback.
 - Python planner and checker fixes found in the same audit, including the G-code checkers and their tests.
 
 ## [0.1.0] - 2026-12-20
