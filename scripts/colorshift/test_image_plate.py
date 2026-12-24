@@ -304,6 +304,15 @@ class SlicedFileTests(unittest.TestCase):
             self.assertEqual(gcode_lines(f), ['; plain', 'M83'])
             self.assertIn('one plate', self.refused(f, 1))
 
+    def test_a_name_in_another_encoding_does_not_stop_the_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            text = '; filament Caf\u00e9\nM83\n'.encode('latin-1')
+            (Path(d) / 'a.gcode').write_bytes(text)
+            with zipfile.ZipFile(Path(d) / 'a.3mf', 'w') as z:
+                z.writestr('Metadata/plate_1.gcode', text)
+            for name in ('a.gcode', 'a.3mf'):
+                self.assertEqual(gcode_lines(Path(d) / name)[1], 'M83', name)
+
     def test_a_missing_or_unsliced_file_says_so(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertIn('no sliced file at', self.refused(Path(d) / 'missing.3mf'))

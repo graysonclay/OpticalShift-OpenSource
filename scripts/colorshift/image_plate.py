@@ -64,7 +64,7 @@ def gcode_lines(sliced, plate=None):
         elif len(names) > 1:
             raise SystemExit(f"{sliced.name} holds {len(names)} sliced plates ({', '.join(sorted(names))}): "
                              'pick one with --plate N')
-        return z.read(names[0]).decode().splitlines()
+        return z.read(names[0]).decode('utf-8', 'replace').splitlines()
 
 
 def extrusion_samples(lines, base, n_layers):
