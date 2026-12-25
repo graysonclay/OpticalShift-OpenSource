@@ -10,11 +10,12 @@
 # A line starting with ! names a model that is accepted although a blocked name is the start of it: "Muse Wonder Full"
 # is not Muse Wonder. Where it is named, that name does not count; Muse Wonder named on its own still does.
 GPT-6 Luna
+Grok 4.6
+grok 4.5
 Grok 4.7
 
 # Meta
 Muse Wonder
-!Muse Wonder Full
 
 # Google: every Gemini Flash model still served in December 2026, Flash-Lite, image, live and TTS ones included
 Gemini Flash
