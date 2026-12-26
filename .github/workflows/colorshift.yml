@@ -14,6 +14,73 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   colorshift:
+    # The one check `main` requires for the three jobs it needs. It passes only when each of them did. It always
+    # runs, because GitHub counts a skipped required check as passed. The leak guard job has no base branch to run
+    # from on a push or a manual run, so only there may it be skipped. GitHub-hosted runner only.
+    needs: [colorshift-leak-guard, colorshift-tests, colorshift-benchmarks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check that every part passed
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          LEAK_GUARD: ${{ needs.colorshift-leak-guard.result }}
+          TESTS: ${{ needs.colorshift-tests.result }}
+          BENCHMARKS: ${{ needs.colorshift-benchmarks.result }}
+        run: |
+          echo "leak guard: $LEAK_GUARD, tests: $TESTS, benchmarks: $BENCHMARKS"
+          [ "$TESTS" = success ] && [ "$BENCHMARKS" = success ] || exit 1
+          [ "$LEAK_GUARD" = success ] || { [ "$LEAK_GUARD" = skipped ] && [ "$EVENT" != pull_request ]; }
+  colorshift-leak-guard:
+    # The leak guard as the base branch has it, run on the pull request's files. It has a runner of its own, where
+    # none of the pull request's code or packages run, so a pull request can neither edit the guard nor tamper with
+    # the Python it runs in. A base-branch copy that predates OPTICALSHIFT_LEAK_ROOT scans its own tree instead,
+    # which passes; the pull request's copy scans the pull request in the test jobs either way.
+    # GitHub-hosted runner only.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: guard
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r guard/research/colorshift/requirements.txt
+      - name: Run the base branch's leak guard on the pull request's files
+        shell: bash
+        run: OPTICALSHIFT_LEAK_ROOT="$PWD/candidate" python guard/scripts/colorshift/test_leak_guard.py -v
+  colorshift-tests:
+    # The oldest Python the tools support. GitHub-hosted runner only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r research/colorshift/requirements.txt
+      - name: Check the benchmark detects known faults
+        run: python scripts/colorshift/run_tests.py
+  colorshift-benchmarks:
+    # The plate benchmarks, beside the tests and not after them: they report even when a test fails.
     # GitHub-hosted runner only.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -27,26 +94,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
-      # The leak guard as the base branch has it, run on the pull request's files before any of the pull request's
-      # code or packages, so a pull request can neither edit the guard nor tamper with the Python it runs in. It has
-      # its own checkout of the base branch, which nothing later writes to. A base-branch copy that predates
-      # OPTICALSHIFT_LEAK_ROOT scans its own tree instead, which passes; the pull request's copy scans the candidate
-      # in the test step below either way.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: guard
-          persist-credentials: false
-      - name: Run the base branch's leak guard on the pull request's files
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          python -m pip install -r guard/research/colorshift/requirements.txt
-          OPTICALSHIFT_LEAK_ROOT="$PWD/candidate" python guard/scripts/colorshift/test_leak_guard.py -v
       - run: python -m pip install -r candidate/research/colorshift/requirements.txt
-      - name: Check the benchmark detects known faults
-        run: python -m unittest discover -s candidate/scripts/colorshift -p 'test_*.py' -v
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
@@ -103,7 +151,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r research/colorshift/requirements.txt
       - name: Run the tests
-        run: python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v
+        run: python scripts/colorshift/run_tests.py
   colorshift-python-latest:
     # The newest Python the tools support, which installs its own numpy and shapely pins. GitHub-hosted runner only.
     runs-on: ubuntu-latest
@@ -119,4 +167,4 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install -r research/colorshift/requirements.txt
       - name: Run the tests
-        run: python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v
+        run: python scripts/colorshift/run_tests.py

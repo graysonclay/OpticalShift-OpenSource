@@ -26,7 +26,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 | `research/colorshift/source-settings*/` | Kobra X slicer project shells (4-slot and 5-slot) |
 | `research/colorshift/PRINT-*.md` | One print guide per plate |
 | `research/colorshift/*-print/` | Archived plates: unsliced and sliced 3MF, layout, benchmark |
-| `scripts/colorshift/` | Slicer G-code checkers, photo scorers, the benchmark, and all `test_*.py` |
+| `scripts/colorshift/` | Slicer G-code checkers, photo scorers, the benchmark, all `test_*.py`, and `run_tests.py`, which runs them |
 | `research/feasibility/` | CS0 feasibility study |
 | `.github/scripts/pr_format.py` | Checks a pull request's title and description; `.github/workflows/pr-format.yml` runs it |
 | `.github/scripts/model_policy.py` | Closes pull requests that name a model in `.github/blocked-models.txt`; `.github/workflows/model-policy.yml` runs it from main |
@@ -39,7 +39,7 @@ Read `README.md` first. This file adds the rules and commands an agent needs.
 ## Commands
 
 - Python env: `.venv-colorshift/` (git-ignored), from `research/colorshift/requirements.txt`, on Python 3.11 to 3.14 (CI runs both ends).
-- Tests: `.venv-colorshift/bin/python -m unittest discover -s scripts/colorshift -p 'test_*.py'`.
+- Tests: `.venv-colorshift/bin/python scripts/colorshift/run_tests.py` (the whole suite, on every CPU core). One file: `.venv-colorshift/bin/python -m unittest scripts/colorshift/test_NAME.py`.
 - View test: `.venv-colorshift/bin/python research/colorshift/view/make_view_test.py OUT [--spools SET.json] [--optics-cmd CMD]`.
 - Image plate: `.venv-colorshift/bin/python research/colorshift/view/make_image_plate.py OUT NAME --top A.png --tilt B.png [--tilt-right C.png] [--spools SET.json] [--optics-cmd CMD] [--caps front|tilt|top] [--tilt-range-from common|ends]`.
 - Check a slice: `.venv-colorshift/bin/python scripts/colorshift/view_plate_check.py PLAN MODEL --sliced SLICED`.
