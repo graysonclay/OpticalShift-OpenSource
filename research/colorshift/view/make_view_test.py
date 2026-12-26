@@ -285,6 +285,7 @@ def plan_wall(g, rib_w, opt, cap_stack, cap_lin, tl, tr, allowed=None):
     Local search over layer counts (25 bead pairs, or only the `allowed` ones), from the best uniform walls."""
     banned = np.ones(25, bool)
     banned[np.arange(25) if allowed is None else allowed] = False
+    free = np.flatnonzero(~banned)
     G = g['pitch'] - rib_w
     pc, pf, _, d = rs.parts(g['design_angle'], rib_w, g['rib_layers'] * g['layer'], G)
     band = d / g['layer']
@@ -310,17 +311,16 @@ def plan_wall(g, rib_w, opt, cap_stack, cap_lin, tl, tr, allowed=None):
         cur = uni[start]
         for _ in range(400):
             sl, sr = c @ opt.PL, c @ opt.PR
-            dl = opt.PL[None, :, :] - opt.PL[:, None, :]          # move one layer from type i to type j
-            dr = opt.PR[None, :, :] - opt.PR[:, None, :]
+            src = np.flatnonzero(c)                               # only moves that are possible: from a type in use ...
+            dl = opt.PL[None, free, :] - opt.PL[src, None, :]     # ... to an allowed one
+            dr = opt.PR[None, free, :] - opt.PR[src, None, :]
             cc = cost(sl + dl, sr + dr)
-            cc[c == 0, :] = np.inf
-            cc[:, banned] = np.inf
-            i, j = np.unravel_index(np.argmin(cc), cc.shape)
-            if cc[i, j] >= cur - 1e-6:
+            a, b = np.unravel_index(np.argmin(cc), cc.shape)
+            if cc[a, b] >= cur - 1e-6:
                 break
-            c[i] -= 1
-            c[j] += 1
-            cur = cc[i, j]
+            c[src[a]] -= 1
+            c[free[b]] += 1
+            cur = cc[a, b]
         if cur < best_cost:
             best_counts, best_cost = c.copy(), cur
     order = spread(best_counts.astype(float), n)
