@@ -18,6 +18,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.
 - The code of conduct is now the Contributor Covenant 2.1, with a route for reports about the maintainer. The security policy names the supported versions and a 7-day acknowledgement aim.
+- The README links to CMYKForge, the photo-to-print app OpticalShift comes from.
 - Python 3.13 and 3.14 install from wheels: `requirements.txt` uses newer numpy and shapely from 3.13.
 
 ### Fixed
