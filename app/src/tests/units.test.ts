@@ -2,7 +2,7 @@
 // Python float semantics the port relies on, the front-strip width check, and that the app's copies of shared
 // data match the Python tree's.
 import { describe, expect, it } from "vitest";
-import { frontStripTooNarrow, buildPlate, Plate } from "../opticalshift/plate";
+import { frontStripTooNarrow, buildPlate, overlaps, Plate } from "../opticalshift/plate";
 import { fitTilt, planFromTargets, PlanError } from "../opticalshift/planner";
 import { npMean, npPairwiseSum, npPercentile, pyFixed, pyFloorDiv, pyJsonDumps, pyMod, pyRepr, pyRound, roundHalfEven } from "../opticalshift/pyfloat";
 import shellSettings from "../opticalshift/shell/kobraX5slotProjectSettings.json";
@@ -120,6 +120,15 @@ describe("Python float semantics", () => {
 });
 
 describe("plate checks", () => {
+  it("checks a plate with more boxes than fit on the call stack", () => {
+    const plate = new Plate();
+    // Far more than a call can take as arguments. The first box overlaps the last one, and nothing else does.
+    const n = 300_000;
+    for (let i = 0; i < n; i += 1) plate.box(0, 2 * (i % 600), 2 * Math.floor(i / 600), 1, 1, 0, 1);
+    plate.box(1, 0.5, 0.5, 1, 1, 0, 1);
+    expect(overlaps(plate)).toEqual([[0, n]]);
+  });
+
   it("finds the narrowest plate whose front-strip marks do not overlap", () => {
     expect(frontStripTooNarrow(7, 3, "1")).toBe(24);
     expect(frontStripTooNarrow(8, 3, "1")).toBeNull();
