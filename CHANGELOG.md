@@ -18,10 +18,12 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.
 - The code of conduct is now the Contributor Covenant 2.1, with a route for reports about the maintainer. The security policy names the supported versions and a 7-day acknowledgement aim.
+- The README links to CMYKForge, the photo-to-print app OpticalShift comes from.
 - Python 3.13 and 3.14 install from wheels: `requirements.txt` uses newer numpy and shapely from 3.13.
 
 ### Fixed
 
+- Export no longer fails with "Maximum call stack size exceeded" on large plates with a different picture for each side.
 - Large plates leave room for the prime tower: the plate moves right or forward when it has to, and a width that leaves no room is refused with the widest one that fits (200 mm for a square picture). The tower is saved where all of it is on the bed. [slicer] for the tower's size, from the archived slices; no 5-slot image plate has been sliced yet.
 - Spools that reach almost one lightness no longer turn light and dark round in the tilt picture: it comes out in one even lightness. [sim]
 - A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]

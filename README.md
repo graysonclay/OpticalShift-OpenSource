@@ -74,6 +74,10 @@ Releases are tagged `vX.Y.Z` on main; see [CHANGELOG.md](CHANGELOG.md) and "Rele
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the tests, and open a pull request. Only [@graysonclay](https://github.com/graysonclay) merges to `main`. Contributors agree to [CLA.md](CLA.md).
 
+## CMYKForge
+
+OpticalShift is a project from the maker of [CMYKForge](https://cmykforge.org), a separate paid app for Windows, macOS and Linux that turns photos into full-colour prints on multi-material FDM printers. OpticalShift does not need it.
+
 ## Support
 
 A voluntary donation helps fund open-source Project OpticalShift development and CI hardware: [donate via Stripe](https://donate.stripe.com/cNi14na680mLbJb7ngdIA0e). A donation includes no licence. OpticalShift remains available under AGPL-3.0.
