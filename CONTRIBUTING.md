@@ -74,8 +74,10 @@ From the repository root, with Python 3.11 to 3.14 (CI runs both ends):
 python3 -m venv .venv-colorshift
 . .venv-colorshift/bin/activate
 python -m pip install -r research/colorshift/requirements.txt
-python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v
+python scripts/colorshift/run_tests.py
 ```
+
+`run_tests.py` runs the suite on every CPU core and prints the slowest parts at the end. `python -m unittest discover -s scripts/colorshift -p 'test_*.py' -v` runs the same tests one after another.
 
 On Windows, activate with `.venv-colorshift\Scripts\activate`.
 
