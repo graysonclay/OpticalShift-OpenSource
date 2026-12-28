@@ -16,6 +16,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - Floors and caps use the closest colour the spools can print. The search used to drop good matches, mostly for saturated colours, before it compared them properly: over the three golden cases the mean floor error falls from 6.2 to 5.1, 6.2 to 5.1 and 4.1 to 3.9 dE00. [sim]
 - The Python tools need Python 3.11 or later, because the pinned Pillow 13 does. CI also tests Python 3.14 and Node 26.
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
+- The app is built with React 19, TypeScript 7, Vite 7 and Vitest 5. It looks and works the same.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.
 - The code of conduct is now the Contributor Covenant 2.1, with a route for reports about the maintainer. The security policy names the supported versions and a 7-day acknowledgement aim.
 - The README links to CMYKForge, the photo-to-print app OpticalShift comes from.
