@@ -77,6 +77,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r research/colorshift/requirements.txt
+      # The review job runs from main only, so nothing else tries this list before it is merged. An update that keeps
+      # the old version's hashes would stop the reviews. This downloads and checks every package and installs none.
+      - name: Check that the review job's packages match their hashes
+        run: python -m pip install --dry-run --ignore-installed --require-hashes -r .github/requirements-review.txt
       - name: Check the benchmark detects known faults
         run: python scripts/colorshift/run_tests.py
   colorshift-benchmarks:

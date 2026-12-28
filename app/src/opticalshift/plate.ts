@@ -247,7 +247,8 @@ export function frontStripTooNarrow(nRibs: number, pitch: number, label: string)
 /** Pairs of boxes (any tools) that share volume (build_image_plate.overlaps); 2 mm XY buckets. */
 export function overlaps(plate: Plate, tile = 2.0): [number, number][] {
   const all: Box[] = [];
-  for (const bs of plate.parts.values()) all.push(...bs);
+  // One at a time: all.push(...bs) runs out of call stack when one tool has very many boxes (a big split-tilt plate).
+  for (const bs of plate.parts.values()) for (const b of bs) all.push(b);
   const buckets = new Map<string, number[]>();
   all.forEach(([x0, y0, , x1, y1], i) => {
     for (let tx = Math.floor(x0 / tile); tx <= Math.floor((x1 - 1e-9) / tile); tx += 1) {
