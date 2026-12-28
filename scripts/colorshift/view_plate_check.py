@@ -8,8 +8,9 @@ the core as its own line. The pass rule is image_plate.failures: no wrong filame
 cell-layers sampled, and no region (a panel's caps, a bead of its walls, a wall tile ...) more than 5% unsampled.
 This checks toolpaths only; colour comes from the print.
 
-usage: python scripts/colorshift/view_plate_check.py PLAN.json MODEL.3mf --sliced SLICED.3mf
-(MODEL.layout.json must sit next to MODEL.3mf.)"""
+usage: python scripts/colorshift/view_plate_check.py PLAN.json MODEL.3mf --sliced SLICED [--plate N]
+(MODEL.layout.json must sit next to MODEL.3mf. SLICED is a sliced 3MF or a plain .gcode file; --plate picks the
+plate of a 3MF that holds more than one.)"""
 import argparse
 import json
 import sys
@@ -108,12 +109,13 @@ def main(argv=None):
     p.add_argument('plan', type=Path)
     p.add_argument('model', type=Path)
     p.add_argument('--sliced', type=Path, required=True)
+    p.add_argument('--plate', type=int, help='the plate to check, when the sliced 3MF holds more than one')
     a = p.parse_args(argv)
     plan = json.loads(a.plan.read_text())
     layout = json.loads(a.model.with_suffix('.layout.json').read_text())
     if layout.get('plan_sha256') != sha(a.plan):
         raise SystemExit('the model was not built from this plan (plan_sha256 mismatch)')
-    lines = gcode_lines(a.sliced)
+    lines = gcode_lines(a.sliced, a.plate)
     report = {'physical': 'NOT_RUN', 'plan_sha256': sha(a.plan), 'model_sha256': sha(a.model),
               'sliced_sha256': sha(a.sliced), 'slice': summary(lines), **check(plan, layout, lines)}
     print(json.dumps(report, indent=1))

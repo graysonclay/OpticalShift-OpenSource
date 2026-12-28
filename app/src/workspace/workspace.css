@@ -187,9 +187,13 @@
 @media (max-width: 980px) {
   .os-workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
+    grid-auto-rows: max-content;
+    gap: 8px;
     overflow-y: auto;
   }
   .os-gutter { display: none; }
-  .os-view { min-height: 320px; }
+  /* The page scrolls as one, so the view takes a height of its own and the controls follow below it. */
+  .os-left, .os-right { overflow-y: visible; }
+  .os-stage { grid-template-rows: auto auto; }
+  .os-view { height: clamp(320px, 60vh, 640px); }
 }

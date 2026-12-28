@@ -149,15 +149,18 @@ export function tiltPosition(grid: string[][]): number[][] {
  * Target Labs per cell (make_image_plate.fit_tilt). "lightness" squeezes the image's 1st-99th percentile L* into
  * [lo + 1, hi - 1]. An image whose range is already narrower than that is never stretched: it keeps its own contrast
  * and moves only as far as it must, so a white tilt image is aimed at the lightest wall and a black one at the darkest.
+ * A range under 2 L* wide has no room for the margin of 1 at each end: the margins meet in its middle instead of
+ * crossing, which would turn light and dark round.
  */
 export function fitTilt(grid: string[][], lo: number, hi: number, mode: "lightness" | "none"): Vec3[][] {
   const { labs, a, b } = tiltLabs(grid);
   if (mode === "none") return labs;
-  const move = Math.max(lo + 1 - a, Math.min(hi - 1 - b, 0));
+  const edge = Math.min(1, Math.max(hi - lo, 0) / 2);
+  const move = Math.max(lo + edge - a, Math.min(hi - edge - b, 0));
   const fit =
-    b - a >= hi - lo - 2
-      ? (l: number) => lo + 1 + position(l, a, b) * (hi - lo - 2)
-      : (l: number) => Math.min(hi - 1, Math.max(lo + 1, l + move));
+    b - a >= hi - lo - 2 * edge
+      ? (l: number) => lo + edge + position(l, a, b) * (hi - lo - 2 * edge)
+      : (l: number) => Math.min(hi - edge, Math.max(lo + edge, l + move));
   return labs.map((row) => row.map((l) => [fit(l[0]), l[1], l[2]] as Vec3));
 }
 
@@ -272,6 +275,7 @@ export function planFromTargets(prep: Prepared, oracleFn: Oracle, spoolsIn: unkn
   const capMode: CapMode = options.caps ?? "front";
   const capMaxL = options.capMaxL ?? 60;
   const capFreeDe = options.capFreeDe ?? 3;
+  if (!(capFreeDe >= 0)) throw new PlanError(`capFreeDe must be 0 or more, not ${capFreeDe}`);
   const capTiltWeight = options.capTiltWeight ?? 1;
   const capAim = options.capAim ?? "image";
   const tiltRangeFrom = options.tiltRangeFrom ?? "common";

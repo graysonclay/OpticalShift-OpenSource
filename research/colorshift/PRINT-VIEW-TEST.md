@@ -86,7 +86,7 @@ This plans the stacks and walls with the optics provider (the open model by defa
 
 | Evidence | Status |
 |---|---|
-| Caps and floors | [sim] The open hex + TD model (`view/optics.py`): Kubelka-Munk layers from each filament's hex and TD, viewed from the top on an opaque black backing. Not fitted to photos. |
+| Caps and floors | [sim] The open hex + TD model (`view/optics.py`): Kubelka-Munk layers from each filament's hex and TD, viewed from the top on an opaque black backing. Five general constants are fitted to photos of flat printed swatches ([OPTICS.md](OPTICS.md)); nothing is fitted to photos of this plate. |
 | Wall colours | [sim] Each wall layer is modelled as a horizontal row of beads seen side-on: far face, then core, then near face, each 5 layers of 0.08 mm (0.40 mm against the 0.42 mm bead). Behind the rib is a flat reflectance of 0.2. Not validated: light also enters from above and from the neighbouring ribs, and the bead shape is ignored. |
 | Angle model | [sim] An orthographic occlusion model after Perroni-Scharf & Rusinkiewicz (2023, section 3). Shadows, gloss and light bouncing between ribs are not modelled. |
 | Mixing between tilt images | [sim] Panels 1–3 are the test. The sheet-wall plate printed earlier was judged worse for mixing, which fits panel 1's prediction. |

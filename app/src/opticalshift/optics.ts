@@ -1,17 +1,19 @@
 // Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
-// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v2"), function for function.
+// The same model as research/colorshift/view/optics.py (MODEL "open-km-td-v3.1"), function for function.
 //
-// Every colour this predicts is [sim]. It is a simple textbook model, not a calibrated one; photos of real prints
-// are the only evidence that counts.
+// Every colour this predicts is [sim]. The formula is textbook optics; five general constants are set from photos of
+// printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
 //
-// A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory):
-//   - its hex colour is the colour of a thick, opaque piece. In linear sRGB that is R_inf per channel, which
-//     fixes the absorption/scattering ratio K/S = (1 - R_inf)^2 / (2 R_inf);
-//   - its TD ("transmission distance", mm) sets how fast light dies out: S is chosen so a layer TD mm thick lets
-//     through TD_TRANSMITTANCE of the light (luminance-weighted).
+// A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory). With h its hex colour
+// in linear sRGB, per channel, and TD its "transmission distance" in mm:
+//   - a thick piece reflects R_inf = SHINE + (1 - SHINE) h, at most R_MAX: the hex colour plus the light any plastic
+//     surface returns. It fixes K/S = (1 - R_inf)^2 / (2 R_inf);
+//   - scattering per mm:  S = (SCATTER + WHITE_SCATTER * min(h) + HUE_SCATTER * h) * (TD_REF / TD)^TD_POWER.  White
+//     pigment scatters far more than dyes do.
 // A layer d mm thick then has the closed-form reflectance r and transmittance t:
 //     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
 //     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
+// TD acts as a thickness: K and S both grow by (TD_REF / TD)^TD_POWER, so a higher TD is always more see-through.
 // Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 // Stacks are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 // Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
@@ -20,27 +22,46 @@ import type { OracleRequest, OracleResponse, OracleStack, OracleWalls } from "./
 import { pyRepr, pyRound } from "./pyfloat";
 import { formatG } from "./spools";
 
-export const MODEL = "open-km-td-v2";
+export const MODEL = "open-km-td-v3.1";
 export const LAYER = 0.08; // mm per printed layer
-export const TD_TRANSMITTANCE = 0.05; // a layer TD mm thick lets this much light through (a model convention)
-export const LUMA: Vec3 = [0.2126, 0.7152, 0.0722];
-const R_MIN = 1e-3; // keeps K/S finite for pure black and pure white
-const R_MAX = 0.995;
+// General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
+const SHINE = 0.04; // light the surface returns whatever is under it
+const R_MAX = 0.985; // keeps K/S above 0 for pure white
+const SCATTER = 0.21; // per mm at TD_REF, any filament
+const WHITE_SCATTER = 8; // per mm at TD_REF, added for a white one
+const HUE_SCATTER = 1.3; // per mm at TD_REF, added in the channels a filament reflects
+const TD_REF = 10; // mm
+const TD_POWER = 0.5;
 /** Tool index of the black filament in a 5-slot set (slot 4). */
 export const BLACK = 3;
-const SHORTLIST = 24;
+const TIE = 1e-9; // dE00: candidates this close to the best are the same colour, and the earlier one is taken
+const ROUNDING = 1e-9; // dE00 squared: more than the rounding error of leastDe2000
 
 export type Filament = { name?: string; hex: string; td: number };
 
+/** Absorption and scattering, per channel and per mm, of a filament with linear hex colour `h` and TD `td` mm. */
+export function coefficients(h: ArrayLike<number>, td: number): { k: Vec3; s: Vec3 } {
+  if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
+  const k: Vec3 = [0, 0, 0];
+  const s: Vec3 = [0, 0, 0];
+  const scale = (TD_REF / td) ** TD_POWER;
+  const white = WHITE_SCATTER * Math.min(h[0], h[1], h[2]);
+  for (let c = 0; c < 3; c += 1) {
+    const rInf = Math.min(SHINE + (1 - SHINE) * h[c], R_MAX);
+    s[c] = (SCATTER + white + HUE_SCATTER * h[c]) * scale;
+    k[c] = (s[c] * (1 - rInf) ** 2) / (2 * rInf);
+  }
+  return { k, s };
+}
+
 /** Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick. */
-export function kmLayer(rInf: ArrayLike<number>, s: number, d: number): { r: Vec3; t: Vec3 } {
+export function kmLayer(k: ArrayLike<number>, s: ArrayLike<number>, d: number): { r: Vec3; t: Vec3 } {
   const r: Vec3 = [0, 0, 0];
   const t: Vec3 = [0, 0, 0];
   for (let c = 0; c < 3; c += 1) {
-    const ri = Math.min(Math.max(rInf[c], R_MIN), R_MAX);
-    const a = 1 + (1 - ri) ** 2 / (2 * ri);
+    const a = 1 + k[c] / s[c];
     const b = Math.sqrt(a * a - 1);
-    const x = b * s * d;
+    const x = b * s[c] * d;
     // the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
     const u = Math.tanh(x);
     const sech = (2 * Math.exp(-x)) / (1 + Math.exp(-2 * x));
@@ -49,20 +70,6 @@ export function kmLayer(rInf: ArrayLike<number>, s: number, d: number): { r: Vec
     t[c] = (b * sech) / den;
   }
   return { r, t };
-}
-
-/** S (per mm) such that a layer `td` mm thick transmits TD_TRANSMITTANCE of the light (luminance). */
-export function scatteringForTd(rInf: ArrayLike<number>, td: number): number {
-  if (!(td > 0)) throw new Error(`TD must be positive, got ${td}`);
-  let lo = Math.log(1e-6);
-  let hi = Math.log(1e6);
-  for (let i = 0; i < 200; i += 1) {
-    const mid = (lo + hi) / 2;
-    const { t } = kmLayer(rInf, Math.exp(mid), td);
-    if (LUMA[0] * t[0] + LUMA[1] * t[1] + LUMA[2] * t[2] > TD_TRANSMITTANCE) lo = mid;
-    else hi = mid;
-  }
-  return Math.exp((lo + hi) / 2);
 }
 
 /** Per-layer r and t of each filament. */
@@ -75,8 +82,8 @@ export class Model {
     readonly layer = LAYER
   ) {
     for (const f of filaments) {
-      const rInf = toLin(f.hex);
-      const { r, t } = kmLayer(rInf, scatteringForTd(rInf, Number(f.td)), layer);
+      const { k, s } = coefficients(toLin(f.hex), Number(f.td));
+      const { r, t } = kmLayer(k, s, layer);
       this.r.push(r);
       this.t.push(t);
     }
@@ -164,47 +171,115 @@ export function onBlack(stacks: readonly number[][], black: number): number[][] 
   return stacks.filter((s) => s[0] !== black || s.length === 1);
 }
 
-/** For each target hex: the stack whose prediction is nearest in dE00. Candidates are shortlisted by Euclidean
- *  Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the earlier stack). */
-export function nearest(model: Model, stacks: readonly number[][], backing: ArrayLike<number>, targets: readonly string[], shortlist = SHORTLIST): Map<string, { stack: number[]; lin: Vec3 }> {
+const P25_7 = 25 ** 7;
+const BLUE_X = 0.0871557427; // the direction of hue 275
+const BLUE_Y = -0.9961946981;
+
+/**
+ * A bound dE00 is never below, squared: far cheaper than dE00, because it needs no hue angle. The lightness and chroma
+ * parts are dE00's own. The hue part takes the most its divisor can be (T is at most 1.93). The rotation term takes
+ * away at most r (C^2 + H^2), with r = RC / 2 * the most its sine can be at the mean hue: next to nothing outside the
+ * blues. (The sine is sin(60 exp(-((hue - 275) / 25)^2)); the steps are 35, 50 and 75 degrees from hue 275, rounded up.)
+ * `C` and `tC` are the chromas of the two colours. Stops at the lightness part when that alone is above `limit`.
+ */
+function leastDe2000(L: number, a: number, b: number, C: number, tL: number, ta: number, tb: number, tC: number, limit = Infinity): number {
+  const mid = (L + tL) / 2 - 50;
+  const mid2 = mid * mid;
+  const light = (tL - L) / (1 + (0.015 * mid2) / Math.sqrt(20 + mid2));
+  const light2 = light * light;
+  if (light2 > limit) return light2;
+  const cm = (C + tC) / 2;
+  const cm3 = cm * cm * cm;
+  const c7 = cm3 * cm3 * cm;
+  const g = 1.5 - 0.5 * Math.sqrt(c7 / (c7 + P25_7));
+  const c1 = Math.sqrt(g * a * (g * a) + b * b);
+  const c2 = Math.sqrt(g * ta * (g * ta) + tb * tb);
+  const dc2 = (c2 - c1) * (c2 - c1);
+  const da = g * (ta - a);
+  const db = tb - b;
+  const dh2 = Math.max(da * da + db * db - dc2, 0);
+  const mean = (c1 + c2) / 2;
+  const m3 = mean * mean * mean;
+  const m7 = m3 * m3 * mean;
+  const x = g * (a * c2 + ta * c1); // (x, y) points along the mean hue
+  const y = b * c2 + tb * c1;
+  const size = Math.sqrt(x * x + y * y);
+  const blue = x * BLUE_X + y * BLUE_Y;
+  let turn = 0.8661;
+  if (size > 1e-3 * c1 * c2) {
+    // opposite hues have no clear mean
+    if (blue < size * 0.25881) turn = 0.0002;
+    else if (blue < size * 0.64278) turn = 0.0193;
+    else if (blue < size * 0.81915) turn = 0.1475;
+  }
+  const r = turn * Math.sqrt(m7 / (m7 + P25_7));
+  const sc = 1 + 0.045 * mean;
+  const sh = 1 + 0.015 * 1.93 * mean;
+  return light2 + (1 - r) * (dc2 / (sc * sc) + dh2 / (sh * sh));
+}
+
+/**
+ * For each target hex: the stack whose prediction is nearest in dE00, over every candidate. Candidates within TIE of
+ * the best resolve to the earlier stack.
+ *
+ * A candidate whose leastDe2000 is already above the best dE00 so far cannot win, so it is skipped before the full
+ * formula runs, and one too far off in lightness before that (S_L is below 1.76): the result is the same as scoring
+ * them all.
+ */
+export function nearest(model: Model, stacks: readonly number[][], backing: ArrayLike<number>, targets: readonly string[]): Map<string, { stack: number[]; lin: Vec3 }> {
   const n = stacks.length;
   const lins: Vec3[] = stacks.map((s) => model.predict(s, backing));
-  const labs = new Float64Array(3 * n);
-  lins.forEach((v, i) => labs.set(lab(v[0], v[1], v[2]), 3 * i));
-  const k = Math.min(shortlist, n);
-  const idx = new Int32Array(k);
-  const dist = new Float64Array(k);
+  const all = lins.map((v) => lab(v[0], v[1], v[2]));
+  const order = all.map((_, i) => i).sort((i, j) => all[i][0] - all[j][0]);
+  const labs = order.map((i) => all[i]);
+  const [Ls, as, bs] = [0, 1, 2].map((c) => Float64Array.from(labs, (v) => v[c]));
+  const Cs = Float64Array.from(labs, (v) => Math.sqrt(v[1] * v[1] + v[2] * v[2]));
   const out = new Map<string, { stack: number[]; lin: Vec3 }>();
   for (const h of targets) {
     const tl = toLin(h);
     const t = lab(tl[0], tl[1], tl[2]);
-    let m = 0;
-    for (let i = 0; i < n; i += 1) {
-      const dl = t[0] - labs[3 * i];
-      const da = t[1] - labs[3 * i + 1];
-      const db = t[2] - labs[3 * i + 2];
-      const d = dl * dl + da * da + db * db;
-      if (m === k && !(d < dist[k - 1])) continue; // an equal distance keeps the earlier stack
-      let j = m < k ? m : k - 1;
-      while (j > 0 && dist[j - 1] > d) {
-        dist[j] = dist[j - 1];
-        idx[j] = idx[j - 1];
-        j -= 1;
-      }
-      dist[j] = d;
-      idx[j] = i;
-      if (m < k) m += 1;
+    const tC = Math.sqrt(t[1] * t[1] + t[2] * t[2]);
+    let mid = 0; // the first candidate at least as light as the target
+    for (let end = n; mid < end; ) {
+      const m = (mid + end) >> 1;
+      if (Ls[m] < t[0]) mid = m + 1;
+      else end = m;
     }
-    const short = Array.from(idx.subarray(0, m)).sort((a, b) => a - b);
-    let best = short[0];
-    let bestDe = Infinity;
-    for (const i of short) {
-      const de = de2000([labs[3 * i], labs[3 * i + 1], labs[3 * i + 2]], t);
-      if (de < bestDe) {
-        bestDe = de;
-        best = i;
+    let first = 0; // near enough to rule most of the others out
+    let firstDist = Infinity;
+    const look = (i: number) => {
+      const dL = t[0] - Ls[i];
+      if (dL * dL >= firstDist) return false;
+      const da = t[1] - as[i];
+      const db = t[2] - bs[i];
+      const d = dL * dL + da * da + db * db;
+      if (d < firstDist) {
+        firstDist = d;
+        first = i;
       }
-    }
+      return true;
+    };
+    for (let i = mid; i < n && look(i); i += 1);
+    for (let i = mid - 1; i >= 0 && look(i); i -= 1);
+
+    let least = de2000(labs[first], t);
+    let limit = (least + TIE) ** 2 + ROUNDING;
+    const scored: [number, number][] = [];
+    const score = (i: number) => {
+      if (Math.abs(t[0] - Ls[i]) > 1.76 * (least + TIE)) return false;
+      if (leastDe2000(Ls[i], as[i], bs[i], Cs[i], t[0], t[1], t[2], tC, limit) > limit) return true;
+      const de = de2000(labs[i], t);
+      scored.push([order[i], de]);
+      if (de < least) {
+        least = de;
+        limit = (least + TIE) ** 2 + ROUNDING;
+      }
+      return true;
+    };
+    for (let i = mid; i < n && score(i); i += 1);
+    for (let i = mid - 1; i >= 0 && score(i); i -= 1);
+    let best = n;
+    for (const [i, de] of scored) if (de <= least + TIE && i < best) best = i;
     out.set(h, { stack: [...stacks[best]], lin: lins[best] });
   }
   return out;
@@ -289,7 +364,6 @@ export function oracle(request: OracleRequest, filaments: readonly Filament[], m
     optics: {
       model: MODEL,
       layer_mm: LAYER,
-      td_transmittance: TD_TRANSMITTANCE,
       viewing: "top",
       tools: filaments.map((f, i) => `${f.name ?? i} ${f.hex} TD ${formatG(Number(f.td))}`)
     },

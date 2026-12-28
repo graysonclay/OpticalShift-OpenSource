@@ -125,16 +125,19 @@ def tilt_position(grid):
 def fit_tilt(grid, lo, hi, mode):
     """Target Labs per cell. 'lightness' squeezes the image's 1st-99th percentile L* into [lo + 1, hi - 1]. An image
     whose range is already narrower than that is never stretched: it keeps its own contrast and moves only as far
-    as it must, so a white tilt image is aimed at the lightest wall and a black one at the darkest."""
+    as it must, so a white tilt image is aimed at the lightest wall and a black one at the darkest. A range under
+    2 L* wide has no room for the margin of 1 at each end: the margins meet in its middle instead of crossing, which
+    would turn light and dark round."""
     labs, a, b = tilt_labs(grid)
     if mode == 'none':
         return labs
     out = labs.copy()
-    if b - a >= hi - lo - 2:
-        out[..., 0] = lo + 1 + np.clip((labs[..., 0] - a) / max(b - a, 1e-6), 0, 1) * (hi - lo - 2)
+    edge = min(1., max(hi - lo, 0.) / 2)
+    if b - a >= hi - lo - 2 * edge:
+        out[..., 0] = lo + edge + np.clip((labs[..., 0] - a) / max(b - a, 1e-6), 0, 1) * (hi - lo - 2 * edge)
     else:
-        move = max(lo + 1 - a, min(hi - 1 - b, 0.))
-        out[..., 0] = np.clip(labs[..., 0] + move, lo + 1, hi - 1)
+        move = max(lo + edge - a, min(hi - edge - b, 0.))
+        out[..., 0] = np.clip(labs[..., 0] + move, lo + edge, hi - edge)
     return out
 
 
@@ -285,6 +288,8 @@ def check_args(a):
         raise SystemExit(f'--floor-cells must be at least 1, not {a.floor_cells}')
     if a.k_under is not None and a.k_under < 0:
         raise SystemExit(f'--k-under must be 0 or more black layers, not {a.k_under}')
+    if not a.cap_free_de >= 0:
+        raise SystemExit(f'--cap-free-de must be 0 or more, not {a.cap_free_de}')
     if not 1 <= a.cap_layers <= MAX_CAP_LAYERS:
         raise SystemExit(f'--cap-layers must be 1 to {MAX_CAP_LAYERS}, not {a.cap_layers}')
     top = a.cap_layers + (MAX_K_UNDER if a.k_under is None else a.k_under)

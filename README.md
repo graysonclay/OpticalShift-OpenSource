@@ -29,7 +29,7 @@ From the repository root, with Python 3.11 to 3.14 (CI runs both ends):
 python3 -m venv .venv-colorshift
 . .venv-colorshift/bin/activate
 python -m pip install -r research/colorshift/requirements.txt
-python -m unittest discover -s scripts/colorshift -p 'test_*.py'
+python scripts/colorshift/run_tests.py
 python research/colorshift/view/make_view_test.py OUT --spools research/colorshift/spools/example-5slot.json
 ```
 
@@ -57,7 +57,7 @@ See [app/README.md](app/README.md) for more.
 
 GitHub Actions runs two workflows on pushes and pull requests to main. Their checks are the ones `main` requires:
 
-- **ColorShift regression gate** (`colorshift.yml`): the Python tests on Linux and Windows (Python 3.11) with the plate benchmarks. The same tests also run on Python 3.14, which `main` does not require.
+- **ColorShift regression gate** (`colorshift.yml`): the Python tests on Linux and Windows (Python 3.11) with the plate benchmarks. The `colorshift` check passes only when the Linux tests, the benchmarks and, on a pull request, the base branch's leak guard all did. The same tests also run on Python 3.14, which `main` does not require.
 - **OpticalShift app** (`app.yml`): the app's type-check, tests and build on Node 22 and 24, and on Node 26, which `main` does not require.
 
 Five more workflows look at pull requests themselves. All but the first run on a schedule from main and never check out or run a pull request's code:
@@ -76,7 +76,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to fork the repository, run the t
 
 ## CMYKForge
 
-Project OpticalShift comes from [CMYKForge](https://cmykforge.org). CMYKForge 1.0 turns photos into full-colour 3D prints on multi-material FDM printers. It runs on Windows, macOS and Linux. A Personal licence is $35.
+OpticalShift is a project from the maker of [CMYKForge](https://cmykforge.org), a separate paid app for Windows, macOS and Linux that turns photos into full-colour prints on multi-material FDM printers. OpticalShift does not need it.
 
 ## Support
 

@@ -194,6 +194,14 @@ class ImagePlateTests(unittest.TestCase):
         reach = fit('#000000', '#808080', '#ffffff')                            # more contrast than the walls: squeezed
         self.assertTrue(np.allclose(reach, [41, 41 + 36 * .53585, 77], atol=.01))
 
+    def test_tilt_fit_never_turns_light_and_dark_round(self):
+        # spools that reach almost one lightness: less than the 2 L* the margins at both ends take
+        for hi in (40., 40.5, 41., 41.9, 42., 43.):
+            for row in (['#000000', '#808080', '#ffffff'], ['#f5f5f5', '#f7f7f7', '#f9f9f9']):
+                out = mi.fit_tilt([row], 40., hi, 'lightness')[0, :, 0]
+                self.assertTrue(np.all(np.diff(out) >= 0), (hi, out))
+                self.assertTrue(np.all((out >= 40.) & (out <= hi)), (hi, out))
+
     def test_tilt_range_from_ends_aims_a_black_capped_wall_darker(self):
         # one row: black logo ground, two greys, white. Cap 0 is pure black (reaches L* 33), cap 1 the most common
         # cap (reaches L* 41); the ground sits under the black cap. Today (common) its wall is aimed at L* 42.
@@ -274,6 +282,7 @@ class ImagePlateOptionTests(unittest.TestCase):
                              (['--tilt-range', '70', '30'], 'HI must be more than 2 L* above LO'),
                              (['--tilt-range', '40', '42'], 'HI must be more than 2'),
                              (['--k-under', '-1'], '--k-under must be 0 or more'),
+                             (['--cap-free-de', '-1'], '--cap-free-de must be 0 or more'),
                              (['--cap-layers', '0'], '--cap-layers must be 1 to 6'),
                              (['--cap-layers', '8'], '--cap-layers must be 1 to 6'),
                              (['--floor-cells', '0'], '--floor-cells must be at least 1'),

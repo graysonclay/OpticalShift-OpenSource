@@ -133,11 +133,6 @@ class CurrentCases(unittest.TestCase):
                     else:
                         self.assertEqual(load(f), load(GOLDEN / 'inputs' / f.name))
 
-    def test_every_case_regenerates_to_the_same_targets_plan_and_3mf(self):
-        for key in mg.CASES:
-            with self.subTest(case=key):
-                self.regenerates(key)
-
     def regenerates(self, key):
         # planned from the committed pictures, so a platform's last-bit differences in drawing them do not matter
         c = mg.CASES[key]
@@ -153,6 +148,12 @@ class CurrentCases(unittest.TestCase):
             self.assertEqual(close(new, old, 2e-6), [])
             if (d / f"{c['name']}.plan.json").read_bytes() == (GOLDEN / key / f"{c['name']}.plan.json").read_bytes():
                 self.assertEqual(load(d / 'threemf.json'), load(GOLDEN / key / 'threemf.json'))
+
+
+# One test per case, so run_tests.py can plan them side by side. A new case gets its test by being in mg.CASES.
+for _key in mg.CASES:
+    setattr(CurrentCases, f"test_{_key.replace('-', '_')}_regenerates_to_the_same_targets_plan_and_3mf",
+            lambda self, key=_key: self.regenerates(key))
 
 
 if __name__ == '__main__':

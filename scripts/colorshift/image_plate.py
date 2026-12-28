@@ -7,8 +7,9 @@ planned filament has the majority of the extrusion there. The slice fails when a
 filament's majority, when under 95% of all cell-layers are sampled, or when any one region (caps, walls,
 floors) has more than 5% of its cell-layers unsampled. This checks toolpaths only; colour comes from the print.
 
-usage: python scripts/colorshift/image_plate.py PLAN.json MODEL.3mf --sliced SLICED.3mf
-(MODEL.layout.json must sit next to MODEL.3mf.)"""
+usage: python scripts/colorshift/image_plate.py PLAN.json MODEL.3mf --sliced SLICED [--plate N]
+(MODEL.layout.json must sit next to MODEL.3mf. SLICED is a sliced 3MF or a plain .gcode file; --plate picks the
+plate of a 3MF that holds more than one.)"""
 import argparse
 import hashlib
 import json
@@ -28,6 +29,8 @@ MIN_SAMPLED = .95     # a slice whose toolpaths cover fewer planned cell-layers 
 MAX_REGION_MISSING = .05   # ... and so does one where any region (caps, walls, floors ...) has more unsampled than this
 
 SAMPLE = .05
+TOOL = re.compile(r'T(\d+)\s*(?:;.*)?')              # a tool change, with or without a comment after it
+MAX_TOOL = 63         # T255, T1000 and the like are a printer's own commands (unload, park), not a filament
 UNSUPPORTED = re.compile(r'G(2|3|91)(?![\d.])')     # arcs and relative positioning (G90 / G28 are fine)
 INSET_X = .1
 INSET_Y = .15
@@ -37,10 +40,31 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def gcode_lines(sliced):
+def gcode_lines(sliced, plate=None):
+    """The G-code lines of a sliced 3MF, or of a plain .gcode file. A 3MF holds one file per sliced plate, in any
+    order: with more than one, `plate` (a number) says which, and leaving it out is an error, not a guess."""
+    sliced = Path(sliced)
+    if not sliced.is_file():
+        raise SystemExit(f'no sliced file at {sliced}')
+    if not zipfile.is_zipfile(sliced):
+        if sliced.suffix.lower() != '.gcode':
+            raise SystemExit(f'{sliced.name} is neither a sliced 3MF nor a .gcode file')
+        if plate is not None:
+            raise SystemExit('--plate is for a sliced 3MF: a .gcode file holds one plate')
+        return sliced.read_text(encoding='utf-8', errors='replace').splitlines()
     with zipfile.ZipFile(sliced) as z:
-        name = next(n for n in z.namelist() if n.endswith('.gcode'))
-        return z.read(name).decode().splitlines()
+        names = [n for n in z.namelist() if n.endswith('.gcode')]
+        if not names:
+            raise SystemExit(f'{sliced.name} holds no G-code: slice it, then export the sliced plate')
+        if plate is not None:
+            wanted = [n for n in names if n.rsplit('/', 1)[-1] == f'plate_{plate}.gcode']
+            if not wanted:
+                raise SystemExit(f"{sliced.name} has no sliced plate {plate}: it holds {', '.join(sorted(names))}")
+            names = wanted
+        elif len(names) > 1:
+            raise SystemExit(f"{sliced.name} holds {len(names)} sliced plates ({', '.join(sorted(names))}): "
+                             'pick one with --plate N')
+        return z.read(names[0]).decode('utf-8', 'replace').splitlines()
 
 
 def extrusion_samples(lines, base, n_layers):
@@ -55,8 +79,10 @@ def extrusion_samples(lines, base, n_layers):
             k = round((float(line[3:]) - base) / STEP) - 1
             layer = k if 0 <= k < n_layers else None
             continue
-        if re.fullmatch(r'T\d', line):
-            tool = int(line[1])
+        change = TOOL.fullmatch(line)
+        if change:
+            n = int(change.group(1))
+            tool = n if n <= MAX_TOOL else tool
             continue
         if line.startswith('M82'):
             raise ValueError('absolute extrusion (M82) is not supported: slice with relative E (M83)')
@@ -173,12 +199,13 @@ def main(argv=None):
     p.add_argument('plan', type=Path)
     p.add_argument('model', type=Path)
     p.add_argument('--sliced', type=Path, required=True)
+    p.add_argument('--plate', type=int, help='the plate to check, when the sliced 3MF holds more than one')
     a = p.parse_args(argv)
     plan = json.loads(a.plan.read_text())
     layout = json.loads(a.model.with_suffix('.layout.json').read_text())
     if layout.get('plan_sha256') != sha(a.plan):
         raise SystemExit('the model was not built from this plan (plan_sha256 mismatch)')
-    lines = gcode_lines(a.sliced)
+    lines = gcode_lines(a.sliced, a.plate)
     report = {'physical': 'NOT_RUN', 'plan_sha256': sha(a.plan), 'model_sha256': sha(a.model),
               'sliced_sha256': sha(a.sliced), 'slice': summary(lines), **check(plan, layout, lines)}
     print(json.dumps(report, indent=1))

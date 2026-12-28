@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Open optics for OpticalShift plates: filament layer colours from a hex colour and a TD value.
 
-Every colour this predicts is [sim]. It is a simple textbook model, not a calibrated one; photos of real prints
-are the only evidence that counts.
+Every colour this predicts is [sim]. The formula is textbook optics; five general constants are set from photos of
+printed swatches. No spool is measured or looked up, and photos of real prints are the only evidence that counts.
 
 The model
 ---------
-A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory):
-  - its hex colour is the colour of a thick, opaque piece. In linear sRGB that is R_inf per channel, which fixes
-    the absorption/scattering ratio K/S = (1 - R_inf)^2 / (2 R_inf);
-  - its TD ("transmission distance", in mm, as filament makers and HueForge users quote it) sets how fast light
-    dies out: S is chosen so a layer TD mm thick lets through TD_TRANSMITTANCE of the light (luminance-weighted).
+A filament is a uniform layer that absorbs and scatters light (Kubelka-Munk two-flux theory). With h its hex colour in
+linear sRGB, per channel, and TD its "transmission distance" in mm as filament makers and HueForge users quote it:
+  - a thick piece reflects R_inf = SHINE + (1 - SHINE) h, at most R_MAX. That is the hex colour plus the light any
+    plastic surface returns, so black never prints darker than about L* 24. It fixes K/S = (1 - R_inf)^2 / (2 R_inf);
+  - scattering per mm:  S = (SCATTER + WHITE_SCATTER * min(h) + HUE_SCATTER * h) * (TD_REF / TD)^TD_POWER.  White
+    pigment scatters far more than dyes do, and the lowest channel tells a pale filament from a saturated one.
 A layer d mm thick then has the closed-form Kubelka-Munk reflectance r and transmittance t:
     a = 1 + K/S,  b = sqrt(a^2 - 1),  x = b S d,
     r = sinh x / (a sinh x + b cosh x),  t = b / (a sinh x + b cosh x).
+TD acts as a thickness: K and S both grow by (TD_REF / TD)^TD_POWER, so a higher TD is always more see-through.
 Layers stack with the Stokes adding rule: a layer (r, t) on a backing R reflects r + t^2 R / (1 - r R).
 Stacks here are bottom-to-top tool indices, seen from the top, so the last tool is nearest the eye.
 Not modelled: the air/plastic surface (gloss, internal reflection), light travelling sideways, bead shape.
@@ -44,11 +46,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ribsim as rs  # noqa: E402
 
-MODEL = 'open-km-td-v2'
+MODEL = 'open-km-td-v3.1'
 LAYER = 0.08                 # mm per printed layer
-TD_TRANSMITTANCE = 0.05      # a layer TD mm thick lets this much light through (a model convention)
-LUMA = np.array([0.2126, 0.7152, 0.0722])
-R_MIN, R_MAX = 1e-3, 0.995   # keeps K/S finite for pure black and pure white
+# General constants, fitted to photos of printed swatches (OPTICS.md). The same for every filament.
+SHINE = 0.04                 # light the surface returns whatever is under it
+R_MAX = 0.985                # keeps K/S above 0 for pure white
+SCATTER = 0.21               # per mm at TD_REF, any filament
+WHITE_SCATTER = 8.           # per mm at TD_REF, added for a white one
+HUE_SCATTER = 1.3            # per mm at TD_REF, added in the channels a filament reflects
+TD_REF = 10.                 # mm
+TD_POWER = 0.5
+TIE = 1e-9                   # dE00: candidates this close to the best are the same colour, and the earlier is taken
+ROUNDING = 1e-9              # dE00 squared: more than the rounding error of least_de2000
+# dE00's rotation term is sin(60 exp(-((hue - 275) / 25)^2)) RC: [cos of the angle from hue 275, the most the sine is
+# from that angle on], for 0, 35, 50 and 75 degrees, rounded up.
+ROTATION = ((1., .8661), (.81915, .1475), (.64278, .0193), (.25881, .0002))
+BLUE = (.0871557427, -.9961946981)                              # the direction of hue 275
 DEFAULT_FILAMENTS = HERE.parent / 'spools' / 'example-5slot.json'
 CHANNELS = ('cyan', 'magenta', 'yellow', 'black', 'white')      # slot order of a spool set (spools.py)
 BLACK = 3                    # tool index of the black filament in a 5-slot set (slot 4)
@@ -62,31 +75,25 @@ def load_filaments(path=None):
     return data['filaments'] if isinstance(data, dict) else data
 
 
-def km_layer(r_inf, s, d):
+def coefficients(h, td):
+    """Absorption and scattering, per channel and per mm, of a filament with linear hex colour `h` and TD `td` mm."""
+    if td <= 0:
+        raise ValueError(f'TD must be positive, got {td}')
+    h = np.asarray(h, float)
+    r_inf = np.minimum(SHINE + (1 - SHINE) * h, R_MAX)
+    s = (SCATTER + WHITE_SCATTER * float(h.min()) + HUE_SCATTER * h) * (TD_REF / td) ** TD_POWER
+    return s * (1 - r_inf) ** 2 / (2 * r_inf), s
+
+
+def km_layer(k, s, d):
     """Reflectance and transmittance (per channel) of a Kubelka-Munk layer d mm thick."""
-    r_inf = np.clip(np.asarray(r_inf, float), R_MIN, R_MAX)
-    a = 1 + (1 - r_inf) ** 2 / (2 * r_inf)
+    a = 1 + k / s
     b = np.sqrt(a * a - 1)
     x = b * s * d
     # the closed form divided through by cosh x, so a thick or very absorbing layer does not overflow
     u, sech = np.tanh(x), 2 * np.exp(-x) / (1 + np.exp(-2 * x))
     den = a * u + b
     return u / den, b * sech / den
-
-
-def scattering_for_td(r_inf, td):
-    """S (per mm) such that a layer `td` mm thick transmits TD_TRANSMITTANCE of the light (luminance)."""
-    if td <= 0:
-        raise ValueError(f'TD must be positive, got {td}')
-    lo, hi = math.log(1e-6), math.log(1e6)
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        _, t = km_layer(r_inf, math.exp(mid), td)
-        if float(LUMA @ t) > TD_TRANSMITTANCE:
-            lo = mid
-        else:
-            hi = mid
-    return math.exp((lo + hi) / 2)
 
 
 class Model:
@@ -97,9 +104,7 @@ class Model:
         self.layer = layer
         r, t = [], []
         for f in filaments:
-            r_inf = rs.to_lin(f['hex'])
-            s = scattering_for_td(r_inf, float(f['td']))
-            lr, lt = km_layer(r_inf, s, layer)
+            lr, lt = km_layer(*coefficients(rs.to_lin(f['hex']), float(f['td'])), layer)
             r.append(lr)
             t.append(lt)
         self.r, self.t = np.array(r), np.array(t)
@@ -157,24 +162,51 @@ def on_black(stacks, black):
     return [s for s in stacks if s[0] != black or len(s) == 1]
 
 
-def nearest(model, stacks, backing, targets, shortlist=24, chunk=256):
-    """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00.
-    Candidates are shortlisted by Euclidean Lab distance (ties: the earlier stack), then ranked by dE00 (ties: the
-    earlier stack, which is never the longer one)."""
+def least_de2000(labs, t):
+    """A bound dE00 is never below, squared, from each of `labs` to the one Lab `t`: far cheaper than dE00, because it
+    needs no hue angle. The lightness and chroma parts are dE00's own. The hue part takes the most its divisor can be
+    (T is at most 1.93). The rotation term takes away at most r (C^2 + H^2), with r = RC / 2 * the ROTATION its mean
+    hue allows, which is next to nothing outside the blues."""
+    L, a, b = labs.T
+    c7 = ((np.sqrt(a * a + b * b) + np.hypot(t[1], t[2])) / 2) ** 7
+    g = 1.5 - .5 * np.sqrt(c7 / (c7 + 25 ** 7))
+    c1, c2 = np.sqrt((g * a) ** 2 + b * b), np.sqrt((g * t[1]) ** 2 + t[2] ** 2)
+    dc2 = (c2 - c1) ** 2
+    dh2 = np.maximum((g * (t[1] - a)) ** 2 + (t[2] - b) ** 2 - dc2, 0)
+    mean, mid2 = (c1 + c2) / 2, ((L + t[0]) / 2 - 50) ** 2
+    m7 = mean ** 7
+    x, y = g * (a * c2 + t[1] * c1), b * c2 + t[2] * c1             # points along the mean hue
+    size, blue = np.sqrt(x * x + y * y), x * BLUE[0] + y * BLUE[1]
+    turn = np.full(len(labs), ROTATION[0][1])
+    for cos, most in ROTATION[1:]:
+        turn[(blue < size * cos) & (size > 1e-3 * c1 * c2)] = most  # (opposite hues have no clear mean)
+    r = turn * np.sqrt(m7 / (m7 + 25 ** 7))
+    return ((t[0] - L) / (1 + .015 * mid2 / np.sqrt(20 + mid2))) ** 2 + (1 - r) * (
+        dc2 / (1 + .045 * mean) ** 2 + dh2 / (1 + .015 * 1.93 * mean) ** 2)
+
+
+def nearest(model, stacks, backing, targets):
+    """{hex: (stack, lin)} for each target hex: the stack whose prediction is nearest in dE00, over every candidate.
+    Candidates within TIE of the best resolve to the earlier stack.
+
+    A candidate whose least_de2000 is already above the dE00 of one that was scored cannot win, so it is left out
+    before the full formula runs, and one too far off in lightness before that (S_L is below 1.76): the result is the
+    same as scoring them all."""
     lins = model.predict_many(padded(stacks), backing)
     labs = rs.lab(lins)
+    order = np.argsort(labs[:, 0], kind='stable')
+    labs = labs[order]
+    light = labs[:, 0]
     out = {}
-    targets = list(targets)
-    for i in range(0, len(targets), chunk):
-        part = targets[i:i + chunk]
-        tl = rs.lab(np.array([rs.to_lin(h) for h in part]))
-        d76 = ((tl[:, None, :] - labs[None, :, :]) ** 2).sum(-1)
-        k = min(shortlist, len(stacks))
-        short = np.sort(np.argsort(d76, axis=1, kind='stable')[:, :k], axis=1)
-        for h, t, idx in zip(part, tl, short):
-            de = rs.de2000(labs[idx], t[None, :])
-            best = int(idx[int(np.argmin(de))])
-            out[h] = (list(stacks[best]), lins[best])
+    for h in targets:
+        t = rs.lab(rs.to_lin(h))
+        first = int(((labs - t) ** 2).sum(-1).argmin())                 # near enough to rule most of the others out
+        bound = float(rs.de2000(labs[first], t)) + TIE
+        lo, hi = np.searchsorted(light, (t[0] - 1.76 * bound, t[0] + 1.76 * bound))
+        idx = lo + np.flatnonzero(least_de2000(labs[lo:hi], t) <= bound ** 2 + ROUNDING)
+        de = rs.de2000(labs[idx], t[None, :])
+        best = int(order[idx[de <= de.min() + TIE]].min())
+        out[h] = (list(stacks[best]), lins[best])
     return out
 
 
@@ -238,7 +270,7 @@ def oracle(request):
     return {
         'evidence': '[sim]',
         'pure_top': pure_top, 'sequences_lin': sequences_lin,
-        'optics': {'model': MODEL, 'layer_mm': LAYER, 'td_transmittance': TD_TRANSMITTANCE, 'viewing': 'top',
+        'optics': {'model': MODEL, 'layer_mm': LAYER, 'viewing': 'top',
                    'tools': [f"{f.get('name', i)} {f['hex']} TD {f['td']:g}" for i, f in enumerate(filaments)]},
         'black_inf': lin6(black_inf), 'bead_layers': n, 'cap_layers': int(request['cap_layers']),
         'cap_through_black_dE00': through, 'floor': floor, 'cap': cap, 'walls': walls,

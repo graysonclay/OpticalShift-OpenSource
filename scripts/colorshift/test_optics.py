@@ -24,16 +24,29 @@ class LayerModelTests(unittest.TestCase):
         self.filaments = optics.load_filaments()
         self.model = optics.Model(self.filaments)
 
-    def test_a_thick_stack_shows_the_filament_hex(self):
+    def test_coefficients_follow_the_documented_formula(self):
+        k, s = optics.coefficients(np.array([0., .5, 1.]), 10.)
+        self.assertTrue(np.allclose(s, [.21, .21 + .65, .21 + 1.3]))
+        self.assertTrue(np.allclose(k / s, [.96 ** 2 / .08, .48 ** 2 / 1.04, .015 ** 2 / 1.97]))
+        self.assertTrue(np.allclose(optics.coefficients(np.ones(3), 10.)[1], .21 + 8 + 1.3))
+        k4, s4 = optics.coefficients(np.array([0., .5, 1.]), 2.5)       # a quarter of the TD, twice the K and S
+        self.assertTrue(np.allclose(k4, 2 * k) and np.allclose(s4, 2 * s))
+        for bad in (0., -1.):
+            with self.assertRaises(ValueError):
+                optics.coefficients(np.array([.5, .5, .5]), bad)
+
+    def test_a_thick_stack_shows_the_filament_hex_and_the_surface_shine(self):
         for t, f in enumerate(self.filaments):
             thick = self.model.predict([t] * 1000, np.zeros(3))
-            self.assertLess(float(rs.de2000(rs.lab(thick), rs.lab(rs.to_lin(f['hex'])))), 1.5, f)
+            want = np.minimum(optics.SHINE + (1 - optics.SHINE) * rs.to_lin(f['hex']), optics.R_MAX)
+            self.assertLess(float(np.abs(thick - want).max()), 1e-6, f)
+            if t != optics.BLACK:
+                self.assertLess(float(rs.de2000(rs.lab(thick), rs.lab(rs.to_lin(f['hex'])))), 3., f)
 
-    def test_td_is_where_the_set_share_of_light_gets_through(self):
-        for f in self.filaments:
-            r_inf = rs.to_lin(f['hex'])
-            _, t = optics.km_layer(r_inf, optics.scattering_for_td(r_inf, f['td']), f['td'])
-            self.assertAlmostEqual(float(optics.LUMA @ t), optics.TD_TRANSMITTANCE, places=6)
+    def test_a_lower_td_is_more_opaque_for_every_colour(self):
+        for h in ('#ffffff', '#000000', '#ffff00', '#808080'):
+            t = optics.Model([{'hex': h, 'td': td} for td in (.05, 1., 6., 20.)]).t
+            self.assertTrue(np.all(np.diff(t, axis=0) > 0), h)
 
     def test_layers_conserve_energy_and_get_more_opaque_with_lower_td(self):
         self.assertTrue(np.all(self.model.r + self.model.t <= 1 + 1e-12))
@@ -74,7 +87,22 @@ class LayerModelTests(unittest.TestCase):
         for stacks in ([[1, 1], [2], [1, 1]], [[2], [1, 1], [1, 1]]):
             (stack, _), = optics.nearest(self.model, stacks, back, [want]).values()
             self.assertEqual(stack, [1, 1])
-            self.assertEqual(optics.nearest(self.model, stacks, back, [want], shortlist=1)[want][0], [1, 1])
+
+    def test_no_candidate_is_closer_than_the_one_picked(self):
+        # Against dE00 to every candidate. Saturated targets are where another colour distance ranks them wrongly:
+        # the nearest 24 by plain Lab distance held nothing closer than 38 to #2511a2, whose best is about 16.
+        back = self.model.predict([optics.BLACK] * 40, np.zeros(3))
+        stacks = optics.on_black(optics.run_stacks(5, 12), optics.BLACK)
+        labs = rs.lab(self.model.predict_many(optics.padded(stacks), back))
+        rng = np.random.default_rng(0)
+        targets = ['#2511a2', '#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff'] + [
+            '#%02x%02x%02x' % tuple(v) for v in rng.integers(0, 256, (60, 3)).tolist()]
+        got = optics.nearest(self.model, stacks, back, targets)
+        for h in targets:
+            de = rs.de2000(labs, rs.lab(rs.to_lin(h))[None, :])
+            first = int(np.flatnonzero(de <= de.min() + optics.TIE)[0])
+            self.assertEqual(got[h][0], stacks[first], h)
+        self.assertLess(float(rs.de2000(rs.lab(got['#2511a2'][1]), rs.lab(rs.to_lin('#2511a2')))), 17)
 
     def test_sequences_are_predicted_on_black(self):
         reply = optics.oracle(dict(REQUEST, floor_targets=[], cap_targets=[], sequences=[[0, 0, 1], [3]]))

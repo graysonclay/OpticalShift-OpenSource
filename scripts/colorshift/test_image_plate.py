@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / 'research/colorshift/image'))
 import build_image_plate as bp  # noqa: E402
 import prep_image  # noqa: E402
 import image_plate  # noqa: E402
-from image_plate import check, extrusion_samples, sha  # noqa: E402
+from image_plate import check, extrusion_samples, gcode_lines, sha  # noqa: E402
 from metrics import read_meshes, topology  # noqa: E402
 
 C, M, Y, K = 0, 1, 2, 3
@@ -263,6 +263,64 @@ class GcodeTests(unittest.TestCase):
         for bad in ('G2 X10 Y0 I5 J0 E0.5', 'G3 X0 Y0 I-5 J0 E0.5', 'G91', 'G91 ; relative', 'G2'):
             with self.subTest(bad), self.assertRaises(ValueError):
                 list(extrusion_samples(lines + [bad, 'G1 X3 Y1 E0.1'], .44, 4))
+
+    def test_tool_changes_are_read_with_two_digits_or_a_comment(self):
+        for change, want in (('T1', 1), ('T10', 10), ('T1 ; load filament', 1), ('T12;x', 12), ('T255', 0), ('T1000', 0)):
+            with self.subTest(change):
+                lines = [';Z:0.52', 'T0', 'M83', 'G1 X1 Y1', change, 'G1 X2 Y1 E0.1']
+                self.assertEqual({tool for _, _, _, tool, _ in extrusion_samples(lines, .44, 4)}, {want})
+
+
+class SlicedFileTests(unittest.TestCase):
+    def sliced(self, d, plates):
+        out = Path(d) / 's.3mf'
+        with zipfile.ZipFile(out, 'w') as z:
+            z.writestr('3D/3dmodel.model', '')
+            for n in plates:
+                z.writestr(f'Metadata/plate_{n}.gcode', f'; plate {n}\nM83\n')
+        return out
+
+    def refused(self, *args):
+        with self.assertRaises(SystemExit) as e:
+            gcode_lines(*args)
+        return str(e.exception)
+
+    def test_one_plate_is_read_whatever_its_number(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(gcode_lines(self.sliced(d, [3])), ['; plate 3', 'M83'])
+
+    def test_several_plates_are_never_guessed_between(self):
+        with tempfile.TemporaryDirectory() as d:
+            two = self.sliced(d, [2, 1])                         # plate 2 comes first in the archive
+            self.assertIn('--plate', self.refused(two))
+            self.assertEqual(gcode_lines(two, 1)[0], '; plate 1')
+            self.assertEqual(gcode_lines(two, 2)[0], '; plate 2')
+            self.assertIn('no sliced plate 5', self.refused(two, 5))
+
+    def test_a_plain_gcode_file_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'a.gcode'
+            f.write_text('; plain\nM83\n', encoding='utf-8')
+            self.assertEqual(gcode_lines(f), ['; plain', 'M83'])
+            self.assertIn('one plate', self.refused(f, 1))
+
+    def test_a_name_in_another_encoding_does_not_stop_the_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            text = '; filament Caf\u00e9\nM83\n'.encode('latin-1')
+            (Path(d) / 'a.gcode').write_bytes(text)
+            with zipfile.ZipFile(Path(d) / 'a.3mf', 'w') as z:
+                z.writestr('Metadata/plate_1.gcode', text)
+            for name in ('a.gcode', 'a.3mf'):
+                self.assertEqual(gcode_lines(Path(d) / name)[1], 'M83', name)
+
+    def test_a_missing_or_unsliced_file_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn('no sliced file at', self.refused(Path(d) / 'missing.3mf'))
+            self.assertIn('holds no G-code', self.refused(self.sliced(d, [])))
+            f = Path(d) / 'broken.3mf'
+            f.write_bytes(b'not a zip')
+            self.assertIn('neither', self.refused(f))
+
 
 if __name__ == '__main__':
     unittest.main()
