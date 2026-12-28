@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       # Every package, transitive ones included, is pinned with its hashes. Regenerate the file with the command
-      # at its top.
+      # at its top, after deleting it: uv takes over the hashes of a file it finds, wrong ones too.
       - name: Install the anthropic package from the hash-locked list
         run: python -m pip install --require-hashes -r .github/requirements-review.txt
       - name: Review open pull requests
