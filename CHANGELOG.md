@@ -17,12 +17,15 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - The Python tools need Python 3.11 or later, because the pinned Pillow 13 does. CI also tests Python 3.14 and Node 26.
 - Two more models are on the blocked list: Grok 4.5 and Grok 4.6.
 - The docs say how to get corepack on Node 25 and later, and that the scheduled pull request jobs usually take a few hours.
+- The app is built with React 19, TypeScript 7, Vite 7 and Vitest 5. It looks and works the same.
 - CI hardening: GitHub Actions pinned to full commit SHAs, dependency update automation, and tighter limits on what the scheduled jobs that hold a token or the review key may do and spend.
 - The code of conduct is now the Contributor Covenant 2.1, with a route for reports about the maintainer. The security policy names the supported versions and a 7-day acknowledgement aim.
+- The README links to CMYKForge, the photo-to-print app OpticalShift comes from.
 - Python 3.13 and 3.14 install from wheels: `requirements.txt` uses newer numpy and shapely from 3.13.
 
 ### Fixed
 
+- Export no longer fails with "Maximum call stack size exceeded" on large plates with a different picture for each side.
 - Large plates leave room for the prime tower: the plate moves right or forward when it has to, and a width that leaves no room is refused with the widest one that fits (200 mm for a square picture). The tower is saved where all of it is on the bed. [slicer] for the tower's size, from the archived slices; no 5-slot image plate has been sliced yet.
 - Spools that reach almost one lightness no longer turn light and dark round in the tilt picture: it comes out in one even lightness. [sim]
 - A tilt picture with little or no contrast keeps its own lightness instead of being stretched: a plain white one is planned light, not at the darkest colour the walls reach. [sim]
@@ -33,6 +36,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - App fixes found in an audit of the app's planner, workspace and build.
 - The image plate and view test slice checkers read plain `.gcode` files, two-digit tool numbers and tool changes with a comment, ask which plate to check when a 3MF holds several (`--plate N`) instead of taking the first, and name a missing sliced file instead of stopping with a traceback.
 - Python planner and checker fixes found in the same audit, including the G-code checkers and their tests.
+- CI checks that the review job's locked packages match their hashes, so an update that would stop the automated reviews cannot be merged.
 
 ## [0.1.0] - 2026-12-20
 
