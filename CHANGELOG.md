@@ -34,6 +34,7 @@ Notable changes to OpticalShift, newest first. The format follows [Keep a Change
 - App fixes found in an audit of the app's planner, workspace and build.
 - The image plate and view test slice checkers read plain `.gcode` files, two-digit tool numbers and tool changes with a comment, ask which plate to check when a 3MF holds several (`--plate N`) instead of taking the first, and name a missing sliced file instead of stopping with a traceback.
 - Python planner and checker fixes found in the same audit, including the G-code checkers and their tests.
+- CI checks that the review job's locked packages match their hashes, so an update that would stop the automated reviews cannot be merged.
 
 ## [0.1.0] - 2026-12-20
 
