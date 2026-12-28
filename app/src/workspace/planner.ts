@@ -1,5 +1,5 @@
 // The OpticalShift workspace talks to the planner (src/opticalshift/) only through this file.
-// Planning and 3MF writing run in a worker (a split-tilt plan takes several seconds); the tilt
+// Planning and 3MF writing run in a worker (a split-tilt plan takes from several seconds to a few minutes); the tilt
 // preview is a pure function and runs here, on every slider move.
 // Only the light modules here: the planner and the optics model load in the worker, not on the UI thread.
 import type { OpticalShiftPlan as PlannerPlan } from "../opticalshift";
